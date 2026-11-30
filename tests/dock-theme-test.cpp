@@ -121,6 +121,26 @@ int main(int argc, char **argv) {
         "engine settings use the theme gear");
   check(dock->findChild<QToolButton *>("media-import-cancel")->property("class").toString()=="icon-close",
         "cancel uses the theme close icon");
+  // At compact density an inherited radius exceeding the painted
+  // rectangle degenerates into square corners in Qt's stylesheet engine.
+  app.setStyleSheet("QToolButton { background:#c05090; border:1px solid #c05090; border-radius:14px; margin:1px; padding:1px; } QToolButton:disabled { background:#c05090; border-color:#c05090; }");
+  settle();
+  for (auto *button : {next,remove,dock->findChild<QToolButton *>("media-engine-menu")}) {
+    check(button,"compact control exists");
+    button->setFixedSize(24,24);
+    for (bool enabled : {true,false}) {
+      button->setEnabled(enabled);
+      settle();
+      QImage im(button->size(),QImage::Format_ARGB32_Premultiplied);im.fill(Qt::transparent);
+      button->render(&im,QPoint(),QRegion(),QWidget::DrawChildren);
+      auto face=[](const QColor &c){return c.red()>160&&c.green()<120&&c.blue()>90;};
+      check(face(im.pixelColor(12,3)),"compact button face preserved");
+      check(!face(im.pixelColor(2,2))&&!face(im.pixelColor(21,2)),"compact button has rounded corners");
+    }
+    button->setMinimumSize(0,0);button->setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+  }
+  app.setStyleSheet({});
+  settle();
   auto previous = thumb->width();
   QFont larger = app.font();
   larger.setPixelSize(24);

@@ -34,6 +34,8 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPainter>
+#include <QPainterPath>
+#include <QStyleOptionToolButton>
 #include <QPointer>
 #include <QProcess>
 #include <QPushButton>
@@ -56,6 +58,27 @@
 #include <optional>
 namespace {
 constexpr const char *dockId = "streaming-media-dock";
+// Fit the corner radius to the actual compact tool button. Keep the
+// active stylesheet's faces, borders, icon classes and state colors.
+class MediaToolButton final : public QToolButton {
+public:
+  explicit MediaToolButton(QWidget *parent):QToolButton(parent) {}
+protected:
+  void paintEvent(QPaintEvent *) override {
+    QStyleOptionToolButton option;initStyleOption(&option);
+    // Keep the theme's native rendering and hit rectangle. Clip only
+    // the painted face, including themes whose QSS radius is ignored
+    // by a compact/disabled toolbutton.
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QRectF bounds=QRectF(rect()).adjusted(.5,.5,-.5,-.5);
+    const qreal radius=qMax(0.,qMin(bounds.width(),bounds.height())/2.-2.);
+    QPainterPath clip;clip.addRoundedRect(bounds,radius,radius);
+    painter.setClipPath(clip);
+    style()->drawComplexControl(QStyle::CC_ToolButton,&option,&painter,this);
+  }
+};
+
 using Ref = std::unique_ptr<obs_source_t, decltype(&obs_source_release)>;
 Ref sourceRef(const QString &id) {
   return Ref(id.isEmpty() ? nullptr : obs_get_source_by_uuid(qPrintable(id)),
@@ -622,7 +645,7 @@ class MediaDock : public QWidget {
   }
   QToolButton *tool(QStyle::StandardPixmap icon, const QString &tip,
                     const char *themeClass) {
-    auto b = new QToolButton(this);
+    auto b = new MediaToolButton(this);
     b->setProperty("mediaFallbackIcon", int(icon));
     themeIcon(b, themeClass, icon, true);
     b->setToolTip(tip);
@@ -1393,7 +1416,7 @@ public:
     layout->addWidget(timeline);
     layout->addWidget(time);
     auto transport = new QHBoxLayout;
-    back = new QToolButton(this);
+    back = new MediaToolButton(this);
     back->setText("−10");
     back->setToolTip("Back 10 seconds");
     back->setAccessibleName("Back 10 seconds");
@@ -1401,7 +1424,7 @@ public:
     play = tool(QStyle::SP_MediaPlay, "Play", "icon-media-play");
     play->setObjectName("media-play");
     stop = tool(QStyle::SP_MediaStop, "Stop", "icon-media-stop");
-    forward = new QToolButton(this);
+    forward = new MediaToolButton(this);
     forward->setText("+10");
     forward->setToolTip("Forward 10 seconds");
     forward->setAccessibleName("Forward 10 seconds");
