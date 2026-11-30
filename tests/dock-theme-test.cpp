@@ -112,7 +112,7 @@ int main(int argc, char **argv) {
         "live theme switch refreshes all icons");
   app.setStyleSheet({});
   settle();
-  const auto expected = dockicons::mingcute("icon-media-next", next->palette().color(QPalette::ButtonText),
+  const auto expected = streaming_media_dockicons::mingcute("icon-media-next", next->palette().color(QPalette::ButtonText),
                                            std::max(12, next->iconSize().width()), next->devicePixelRatioF());
   check(!expected.isNull() && !next->icon().isNull() &&
             next->icon().pixmap(next->iconSize()).toImage() == QIcon(expected).pixmap(next->iconSize()).toImage(),

@@ -257,7 +257,7 @@ public:
       probe.setProperty("class","icon-media-play");
       probe.ensurePolished();
       auto fallback=probe.icon();
-      if(fallback.isNull())fallback=QIcon(dockicons::mingcute("icon-media-play",
+      if(fallback.isNull())fallback=QIcon(streaming_media_dockicons::mingcute("icon-media-play",
           opt.palette.color(QPalette::Text),16));
       fallback.paint(p, imageRect, Qt::AlignCenter);
     }
@@ -612,7 +612,7 @@ class MediaDock : public QWidget {
       return;
     b->setProperty("class", themeClass);
     const int size=std::max(12,b->iconSize().width());
-    b->setIcon(QIcon(dockicons::mingcute(QString::fromLatin1(themeClass),
+    b->setIcon(QIcon(streaming_media_dockicons::mingcute(QString::fromLatin1(themeClass),
              b->palette().color(QPalette::ButtonText),size,b->devicePixelRatioF())));
     // OBS theme classes supply qproperty-icon. Match the native media toolbar:
     // repolish only on state transitions or actual theme changes.

@@ -6,7 +6,7 @@
 #include <QPainter>
 #include <QSvgRenderer>
 #include <QPixmapCache>
-namespace dockicons {
+namespace streaming_media_dockicons {
 inline QPixmap mingcute(const QString &id,const QColor &ink,int side,qreal dpr=1){
  static const QHash<QString,QByteArray> svg={
   {"icon-media-play",R"MC(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M6.661 4.88a.47.47 0 0 1 .656-.378c1.032.441 3.375 1.502 6.354 3.222s5.071 3.22 5.97 3.893a.468.468 0 0 1 0 .755c-.889.667-2.954 2.148-5.97 3.89-3.019 1.742-5.334 2.79-6.356 3.226a.468.468 0 0 1-.653-.378c-.135-1.11-.389-3.662-.389-7.116 0-3.452.254-6.003.388-7.115Z"/></svg>)MC"}, // colorway vendored play.svg
