@@ -843,3 +843,18 @@ Installed exact tested module atomically; backup /home/myrqyry/loam/obs-streamin
 scene settings and existing OBS processes unchanged. No push/restart.
 Only Linux YouTube path exercised; other providers/platforms not newly
 qualified. Local branch was one README-only commit behind origin/master.
+
+## 2026-11-30 Command-source-inspired native interoperability
+
+Shared bounded subprocess runner now owns resolver and runtime version
+checks. Real child tests exercise fast-exit oversized output, stderr tail,
+nonzero exit, deadline, cancellation and failed launch. RED missing runner;
+GREEN full local build and 11/11 CTests. Real isolated YouTube smoke passed
+playback, control, queue edit, next playback, stop preservation and teardown
+after runner integration. No signed URL logging added.
+Local v1 source action discovery and admission expose three fixed actions
+through libobs source procs; no new remote requests. Native smoke RED
+discovered=0, GREEN discovered=1 count=3 invalid=1 on=1 off=1, exit 0.
+Full 11/11 CTests on final module. No production install or push. Remaining:
+OS-level process-tree containment, shared consumer qualification, other
+platforms and full result/event protocol.

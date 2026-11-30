@@ -23,6 +23,7 @@
 #include <obs-module.h>
 #include <obs.h>
 #include <thread>
+#include <iostream>
 #include <utility>
 #include <vector>
 using namespace std::chrono_literals;
@@ -195,6 +196,43 @@ int main(int argc, char **argv) {
   obs_data_release(d);
   if (!s)
     return 2;
+  if (qEnvironmentVariableIntValue("SMOKE_ACTIONS")) {
+    auto *proc = obs_source_get_proc_handler(s);
+    calldata_t c;
+    calldata_init(&c);
+    bool discovered = proc_handler_call(proc, "mqr_source_actions_v1", &c);
+    auto actions = QJsonDocument::fromJson(
+        QByteArray(calldata_string(&c, "json"))).array();
+    calldata_free(&c);
+    auto invoke = [&](const char *id) {
+      calldata_t call;
+      calldata_init(&call);
+      calldata_set_string(&call, "id", id);
+      const bool called = proc_handler_call(proc, "mqr_source_action_v1", &call);
+      const bool accepted = called && calldata_bool(&call, "accepted");
+      calldata_free(&call);
+      return accepted;
+    };
+    const bool invalid = !invoke("unknown-action");
+    const bool on = invoke("auto-advance-on") && until(3, [&] {
+      auto *settings = obs_source_get_settings(s);
+      bool value = obs_data_get_bool(settings, "auto_advance");
+      obs_data_release(settings);
+      return value;
+    });
+    const bool off = invoke("auto-advance-off") && until(3, [&] {
+      auto *settings = obs_source_get_settings(s);
+      bool value = obs_data_get_bool(settings, "auto_advance");
+      obs_data_release(settings);
+      return !value;
+    });
+    std::cout << "ACTIONS discovered=" << discovered << " count=" << actions.size()
+              << " invalid=" << invalid << " on=" << on << " off=" << off << std::endl;
+    obs_source_release(s);
+    pump();
+    obs_shutdown();
+    return discovered && actions.size() == 3 && invalid && on && off ? 0 : 1;
+  }
   auto scene = obs_scene_create("Smoke scene");
   auto item = obs_scene_add(scene, s);
   obs_set_output_source(0, obs_scene_get_source(scene));

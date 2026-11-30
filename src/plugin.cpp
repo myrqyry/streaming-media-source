@@ -18,6 +18,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include "process-runner.hpp"
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QStringList>
@@ -451,51 +452,40 @@ struct Source {
       args << "--use-extractors" << providerExtractor(twitch);
     }
     args << "--" << (provider != MediaProvider::YouTube ? twitch : r.url);
-    QProcess p;
-    p.setProgram(engine.extractor);
     blog(LOG_INFO, "[streaming-media] Media engine: %s (%s)",
          engine.updated        ? "updated"
          : engine.bundled      ? "bundled"
          : engine.userProvided ? "user-provided"
                                : "system",
          qPrintable(engine.engine));
-    p.setArguments(args);
-    p.start();
-    if (!p.waitForStarted(1500)) {
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
+    auto run = runBoundedProcess(engine.extractor, args, deadline,
+                                 16 * 1024 * 1024, 64 * 1024,
+                                 [&] { return closing || epoch != r.id; });
+    if (run.state == ProcessState::StartFailed) {
       m.error = "Cannot launch yt-dlp";
       m.retryResolution = false;
       return m;
     }
-    QByteArray output, diagnostics;
-    auto drainDiagnostics = [&] {
-      diagnostics += p.readAllStandardError();
-      constexpr int limit = 64 * 1024;
-      if (diagnostics.size() > limit)
-        diagnostics = diagnostics.right(limit);
-    };
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
-    while (p.state() != QProcess::NotRunning) {
-      p.waitForFinished(100);
-      output += p.readAllStandardOutput();
-      drainDiagnostics();
-      if (closing || epoch != r.id ||
-          std::chrono::steady_clock::now() > deadline ||
-          output.size() > 16 * 1024 * 1024) {
-        p.kill();
-        p.waitForFinished(1000);
-        m.error = "Resolution cancelled, timed out, or response too large";
-        m.retryResolution = !closing && epoch == r.id && output.size() <= 16 * 1024 * 1024;
-        return m;
-      }
+    if (run.state == ProcessState::Cancelled ||
+        run.state == ProcessState::TimedOut ||
+        run.state == ProcessState::OutputLimit) {
+      m.error = run.state == ProcessState::OutputLimit
+                    ? "Media engine response too large"
+                    : run.state == ProcessState::TimedOut
+                          ? "Media engine resolution timed out"
+                          : "Media engine resolution cancelled";
+      m.retryResolution = run.state == ProcessState::TimedOut &&
+                          !closing && epoch == r.id;
+      return m;
     }
-    output += p.readAllStandardOutput();
-    drainDiagnostics();
-    if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
-      const auto failure = classifyExtractorFailure(diagnostics);
+    if (run.state != ProcessState::Exited || run.exitCode != 0) {
+      const auto failure = classifyExtractorFailure(run.diagnostics);
       m.error = failure.message;
       m.retryResolution = failure.retryable;
       return m;
     }
+    const auto &output = run.output;
     if (provider == MediaProvider::TikTok && !audioOnly)
       return downloadTikTok(r, engine, output);
     if (audioOnly) {
@@ -651,10 +641,33 @@ struct Source {
          attempt);
     return true;
   }
-  void enqueue(QueueCommand cmd) {
+  bool enqueue(QueueCommand cmd) {
     std::lock_guard<std::mutex> l(mutex);
-    if (commands.size() < 64)
-      commands.push_back(std::move(cmd));
+    if (closing || commands.size() >= 64)
+      return false;
+    commands.push_back(std::move(cmd));
+    return true;
+  }
+  // Versioned local-only interface. Admission is not completion: the source's
+  // existing tick owns all queue and settings mutations.
+  static void discoverActions(void *, calldata_t *call) {
+    calldata_set_string(call, "json",
+        R"([{"id":"next","label":"Play next queued item"},{"id":"auto-advance-on","label":"Enable auto-advance"},{"id":"auto-advance-off","label":"Disable auto-advance"}])");
+  }
+  static void invokeAction(void *data, calldata_t *call) {
+    auto s = static_cast<Source *>(data);
+    const auto id = QString::fromUtf8(calldata_string(call, "id"));
+    QueueCommand cmd;
+    if (id == "next")
+      cmd.op = "next";
+    else if (id == "auto-advance-on" || id == "auto-advance-off") {
+      cmd.op = "autoplay";
+      cmd.target = id == "auto-advance-on" ? 1 : 0;
+    } else {
+      calldata_set_bool(call, "accepted", false);
+      return;
+    }
+    calldata_set_bool(call, "accepted", s->enqueue(std::move(cmd)));
   }
   static void commandProc(void *data, calldata_t *call) {
     auto s = static_cast<Source *>(data);
@@ -1413,6 +1426,10 @@ void *create(obs_data_t *settings, obs_source_t *parent) {
   signal_handler_connect(obs_source_get_signal_handler(s->child), "update",
                          Source::childUpdated, s);
   auto proc = obs_source_get_proc_handler(parent);
+  proc_handler_add(proc, "void mqr_source_actions_v1(out string json)",
+                   Source::discoverActions, s);
+  proc_handler_add(proc, "void mqr_source_action_v1(string id, out bool accepted)",
+                   Source::invokeAction, s);
   proc_handler_add(proc,
                    "void streaming_media_command(string op, string url, int "
                    "row, int target)",

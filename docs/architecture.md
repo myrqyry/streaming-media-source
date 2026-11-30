@@ -75,3 +75,22 @@ public recording to replace the default next item. Test logs from FFmpeg may con
 temporary signed media URLs; redact before sharing.
 
 Use `SMOKE_AUDIO=1` for the audio source, and `SMOKE_GENERATED_PREVIEW=1` to exercise captured thumbnails. See [provider details](providers.md) for additional Kick modes.
+
+## Local source actions, version 1
+
+Optional native integrations can query the source proc
+`mqr_source_actions_v1(out string json)` for a JSON array of descriptors,
+each containing a stable ASCII `id` and a human-readable `label`.
+They can invoke a listed action through
+`mqr_source_action_v1(string id, out bool accepted)`. Version 1 has no
+arbitrary arguments, shell execution, or network endpoint. The producer
+owns validation, queue admission and execution. Accepted means queued, not
+completed; unknown actions, full queues and shutdown are refused.
+The existing video-tick queue remains the only mutation owner. The
+current actions are next, auto-advance-on and auto-advance-off.
+
+Resolution and managed runtime validation use the same worker-thread
+process runner with a monotonic deadline, cancellation, bounded retained
+stdout and stderr tail, and terminate/kill escalation. This does not yet
+provide OS-level process-tree containment or a hard bound on Qt's internal
+pipe buffering.

@@ -10,7 +10,7 @@
 #include <QLockFile>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
-#include <QProcess>
+#include "process-runner.hpp"
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QTemporaryDir>
@@ -120,21 +120,12 @@ QByteArray get(const QUrl &initial, qint64 limit, int seconds,
 }
 QString executableVersion(const QString &path,
                           const std::function<bool()> &cancelled) {
-  QProcess p;
-  p.start(path, {"--ignore-config", "--version"});
-  if (!p.waitForStarted(1500))
-    return {};
-  auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-  while (p.state() != QProcess::NotRunning) {
-    p.waitForFinished(100);
-    if (cancelled() || std::chrono::steady_clock::now() >= deadline) {
-      p.kill();
-      p.waitForFinished(1000);
-      return {};
-    }
-  }
-  auto version = QString::fromUtf8(p.readAllStandardOutput()).trimmed();
-  return p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0 &&
+  auto run = runBoundedProcess(
+      path, {"--ignore-config", "--version"},
+      std::chrono::steady_clock::now() + std::chrono::seconds(10),
+      256, 1024, cancelled);
+  auto version = QString::fromUtf8(run.output).trimmed();
+  return run.state == ProcessState::Exited && run.exitCode == 0 &&
                  validVersion(version)
              ? version
              : QString{};
