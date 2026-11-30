@@ -1,4 +1,5 @@
 #include "media-dock.hpp"
+#include "mingcute-icons.hpp"
 #include "preview-frame.hpp"
 #include "runtime-update.hpp"
 #include <QAction>
@@ -109,6 +110,17 @@ int main(int argc, char **argv) {
   check(pixel(play) == QColor(Qt::blue) && pixel(next) == QColor(Qt::blue) &&
             pixel(remove) == QColor(Qt::blue),
         "live theme switch refreshes all icons");
+  app.setStyleSheet({});
+  settle();
+  const auto expected = dockicons::mingcute("icon-media-next", next->palette().color(QPalette::ButtonText),
+                                           std::max(12, next->iconSize().width()), next->devicePixelRatioF());
+  check(!expected.isNull() && !next->icon().isNull() &&
+            next->icon().pixmap(next->iconSize()).toImage() == QIcon(expected).pixmap(next->iconSize()).toImage(),
+        "missing theme icon uses exact bundled Mingcute fallback");
+  check(dock->findChild<QToolButton *>("media-engine-menu")->property("class").toString()=="icon-gear",
+        "engine settings use the theme gear");
+  check(dock->findChild<QToolButton *>("media-import-cancel")->property("class").toString()=="icon-close",
+        "cancel uses the theme close icon");
   auto previous = thumb->width();
   QFont larger = app.font();
   larger.setPixelSize(24);

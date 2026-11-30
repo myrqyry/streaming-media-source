@@ -1,4 +1,5 @@
 #include "media-dock.hpp"
+#include "mingcute-icons.hpp"
 #include "media-queue.hpp"
 #include "media-runtime.hpp"
 #include "playlist-import.hpp"
@@ -252,8 +253,12 @@ public:
                                                    : QIcon::Disabled);
     else {
       p->fillRect(imageRect, opt.palette.brush(QPalette::Mid));
-      auto fallback =
-          style->standardIcon(QStyle::SP_MediaPlay, nullptr, opt.widget);
+      QToolButton probe(const_cast<QWidget*>(opt.widget));
+      probe.setProperty("class","icon-media-play");
+      probe.ensurePolished();
+      auto fallback=probe.icon();
+      if(fallback.isNull())fallback=QIcon(dockicons::mingcute("icon-media-play",
+          opt.palette.color(QPalette::Text),16));
       fallback.paint(p, imageRect, Qt::AlignCenter);
     }
     auto role = opt.state & QStyle::State_Selected ? QPalette::HighlightedText
@@ -606,7 +611,9 @@ class MediaDock : public QWidget {
     if (!force && b->property("class").toString() == QLatin1String(themeClass))
       return;
     b->setProperty("class", themeClass);
-    b->setIcon(b->style()->standardIcon(fallback, nullptr, b));
+    const int size=std::max(12,b->iconSize().width());
+    b->setIcon(QIcon(dockicons::mingcute(QString::fromLatin1(themeClass),
+             b->palette().color(QPalette::ButtonText),size,b->devicePixelRatioF())));
     // OBS theme classes supply qproperty-icon. Match the native media toolbar:
     // repolish only on state transitions or actual theme changes.
     b->style()->unpolish(b);
@@ -1338,7 +1345,7 @@ public:
     importStatus->setProperty("class", "text-muted");
     importStatus->hide();
     importCancel = tool(QStyle::SP_DialogCancelButton, "Cancel playlist import",
-                        "icon-trash");
+                        "icon-close");
     importCancel->setObjectName("media-import-cancel");
     importCancel->hide();
     connect(importCancel, &QToolButton::clicked, this,
@@ -1455,7 +1462,7 @@ public:
     engineStatus->setWordWrap(true);
     engineStatus->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     engineMenu = tool(QStyle::SP_BrowserReload, "Media engine options",
-                      "icon-media-restart");
+                      "icon-gear");
     engineMenu->setObjectName("media-engine-menu");
     auto menu = new QMenu(engineMenu);
     auto yt = menu->addAction("Download yt-dlp");
