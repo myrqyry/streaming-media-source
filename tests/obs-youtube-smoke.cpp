@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <dlfcn.h>
 #include <memory>
 #include <mutex>
 #include <obs-module.h>
@@ -265,7 +266,8 @@ int main(int argc, char **argv) {
   obs_add_raw_video_callback(nullptr, videoCb, nullptr);
   audio_convert_info conv{48000, AUDIO_FORMAT_FLOAT_PLANAR, SPEAKERS_STEREO};
   obs_add_raw_audio_callback(0, &conv, mixedCb, nullptr);
-  if (qEnvironmentVariableIntValue("SMOKE_PLAYBACK_HEALTH")) {
+  const bool clockFault = qEnvironmentVariableIntValue("SMOKE_CLOCK_FAULT") != 0;
+  if (clockFault || qEnvironmentVariableIntValue("SMOKE_PLAYBACK_HEALTH")) {
     auto phaseIs = [&](const char *expected) {
       calldata_t c;
       calldata_init(&c);
@@ -287,6 +289,41 @@ int main(int argc, char **argv) {
     const bool tooltip = until(3, [&] {
       return status && status->toolTip().contains("Playback health: playing");
     });
+    bool faultPass = true;
+    if (clockFault) {
+      using Freeze = void (*)(obs_source_t *);
+      auto freeze = reinterpret_cast<Freeze>(dlsym(RTLD_DEFAULT, "sm_fixture_freeze_clock"));
+      obs_source_t *child = nullptr;
+      obs_source_enum_active_sources(s, [](obs_source_t *, obs_source_t *c, void *p) {
+        auto out = static_cast<obs_source_t **>(p);
+        if (!*out) *out = obs_source_get_ref(c);
+      }, &child);
+      const bool ready = playing && freeze && child &&
+          until(8, [&] { return obs_source_media_get_time(s) > 2000; });
+      bool diagnosed=false, noRetry=false, recovering=false, recovered=false;
+      if (ready) {
+        freeze(child);
+        const auto position = obs_source_media_get_time(s);
+        diagnosed = until(9, [&] { return phaseIs("clock_stalled"); });
+        noRetry = diagnosed && obs_source_media_get_state(s) == OBS_MEDIA_STATE_PLAYING;
+        auto *patch = obs_data_create();
+        obs_data_set_bool(patch, "recover_clock_stalls", true);
+        obs_source_update(s, patch);
+        obs_data_release(patch);
+        recovering = until(4, [&] { return phaseIs("recovering"); });
+        freeze(nullptr);
+        const auto before = mixed.load();
+        recovered = recovering && until(55, [&] {
+          return phaseIs("playing") && mixed > before + 15 &&
+              std::abs(obs_source_media_get_time(s) - position) < 5000;
+        });
+      }
+      if (freeze) freeze(nullptr);
+      if (child) obs_source_release(child);
+      faultPass = ready && diagnosed && noRetry && recovering && recovered;
+      fprintf(stderr, "CLOCK_FAULT ready=%d diagnosed=%d default_no_retry=%d recovering=%d recovered=%d\n",
+          ready, diagnosed, noRetry, recovering, recovered);
+    }
     obs_source_media_play_pause(s, true);
     const bool paused = until(5, [&] {
       return phaseIs("paused") &&
@@ -314,7 +351,7 @@ int main(int argc, char **argv) {
     obs_wait_for_destroy_queue();
     pump();
     obs_shutdown();
-    return playing && tooltip && paused && stillPaused && resumed && idle ? 0 : 1;
+    return playing && tooltip && paused && stillPaused && resumed && idle && faultPass ? 0 : 1;
   }
   if (!restartMode.isEmpty()) {
     const auto savedPosition = [&] {

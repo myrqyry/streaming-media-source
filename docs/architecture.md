@@ -129,3 +129,15 @@ The health classifier and expiry are covered by recovery-test. The isolated
 native playback smoke can be run with `SMOKE_PLAYBACK_HEALTH=1` using the
 normal YouTube smoke command. It exercises actual decoded video and mixed
 audio, dock tooltip, pause beyond the stall threshold, resume and stop.
+
+### Clock-stall recovery qualification
+
+The default-off experimental source setting `recover_clock_stalls` requires
+`auto_recover` and uses the existing bounded recovery plan. In the Linux
+native smoke harness, `SMOKE_CLOCK_FAULT=1` with
+`LD_PRELOAD=build/libsm-clock-fault.so` freezes only the private child's
+reported clock after actual video and mixed audio are playing. The test
+verifies diagnosis without retry by default, one retry after enabling,
+fresh resolution and position/audio restoration, and pause/stop behavior.
+The injection library is test-only, not part of the production plugin.
+This is a clock-observation fault, not a decoder freeze or network outage.

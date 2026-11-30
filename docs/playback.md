@@ -139,9 +139,15 @@ selecting another video cancel pending recovery; the upcoming queue is
 not consumed by an interruption. The Retry button still restarts from
 the beginning and grants a new retry budget.
 
-Recovery is driven by decoder state changes; silent stalls without a
-terminal state are not yet detected. A recovery may fail if the network
-or provider remains unavailable.
+**Recover stalled VOD clock (experimental)** is a separate, default-off
+source property requiring Recover interrupted playback. It uses the same
+two-attempt budget after a confirmed five-second clock stall or ten-second
+startup stall, preserving the last observed VOD position. Live sources,
+intentional pauses, pending seeks and queued transport actions are excluded.
+When disabled or out of retries, clock diagnoses remain informational;
+the decoder is not stopped solely because of a stall. A clock stall does
+not prove a network outage. Recovery may fail if the provider remains
+unavailable.
 
 ### Theme integration
 

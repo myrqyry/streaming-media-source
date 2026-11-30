@@ -23,6 +23,13 @@ inline const char *playbackPhaseName(PlaybackPhase phase) {
   default: return "unknown";
   }
 }
+inline bool shouldRecoverClockStall(PlaybackPhase phase, bool recoveryEnabled,
+                                   bool clockRecoveryEnabled, bool live,
+                                   bool paused, bool pendingAction) {
+  return recoveryEnabled && clockRecoveryEnabled && !live && !paused &&
+         !pendingAction && (phase == PlaybackPhase::ClockStalled ||
+                            phase == PlaybackPhase::StartupStalled);
+}
 struct PlaybackHealthSnapshot {
   PlaybackPhase phase = PlaybackPhase::Unknown;
   int64_t ageMs = -1, progressAgeMs = -1;

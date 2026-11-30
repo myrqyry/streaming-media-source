@@ -46,7 +46,7 @@ struct Request {
   int speed = 100;
   int buffer = 8;
   bool restart = false;
-  bool recover = true;
+  bool recover = true, recoverClockStalls = false;
   bool resumeOnStartup = true, startupPaused = false, startupRestore = false;
   int64_t resumeMs = 0;
   uint64_t id = 0;
@@ -1061,9 +1061,29 @@ struct Source {
       }
       if (!accept)
         publishInactiveHealth();
-      else
-        playbackHealth.observe(nowMs(), gen, serial, phase, pos,
+      else {
+        const auto sampled = nowMs();
+        playbackHealth.observe(sampled, gen, serial, phase, pos,
                                recovery.attempts(), !sessionLive);
+        const auto health = playbackHealth.read(sampled, epoch.load(),
+                                                healthSeekSerial.load());
+        bool recoverEnabled, clockEnabled, pendingAction;
+        {
+          std::lock_guard<std::mutex> lock(mutex);
+          recoverEnabled = current.recover;
+          clockEnabled = current.recoverClockStalls;
+          pendingAction = pendingSegmentSeek.has_value() || !commands.empty();
+        }
+        if (accept && gen == epoch.load() && serial == healthSeekSerial.load() &&
+            shouldRecoverClockStall(health.phase, recoverEnabled, clockEnabled,
+                sessionLive, desiredPaused.load(),
+                pendingAction || !local.empty() || resumeGate.load()) &&
+            scheduleRecovery(progress.position(), false)) {
+          blog(LOG_INFO, "[streaming-media] VOD clock recovery: %s",
+               playbackPhaseName(health.phase));
+          publishInactiveHealth();
+        }
+      }
       lastChildState = st;
     }
     if (local.empty() && !ended)
@@ -1357,6 +1377,7 @@ struct Source {
     r.buffer = int(obs_data_get_int(d, "buffer"));
     r.restart = obs_data_get_bool(d, "restart");
     r.recover = obs_data_get_bool(d, "auto_recover");
+    r.recoverClockStalls = obs_data_get_bool(d, "recover_clock_stalls");
     r.resumeOnStartup = obs_data_get_bool(d, "resume_on_startup");
     std::optional<ResumeBookmark> restored;
     if (initial && r.resumeOnStartup)
@@ -1410,6 +1431,7 @@ void defaults(obs_data_t *s) {
   obs_data_set_default_int(s, "buffer", 8);
   obs_data_set_default_bool(s, "restart", false);
   obs_data_set_default_bool(s, "auto_recover", true);
+  obs_data_set_default_bool(s, "recover_clock_stalls", false);
   obs_data_set_default_bool(s, "resume_on_startup", true);
   obs_data_set_default_string(s, "queue", "[]");
   obs_data_set_default_bool(s, "auto_advance", false);
@@ -1434,6 +1456,11 @@ obs_properties_t *properties(void *) {
   obs_property_int_set_suffix(buffer, " MB");
   obs_properties_add_bool(p, "restart", "Restart on scene activation");
   obs_properties_add_bool(p, "auto_recover", "Recover interrupted playback");
+  auto *clockRecovery = obs_properties_add_bool(p, "recover_clock_stalls",
+                          "Recover stalled VOD clock (experimental)");
+  obs_property_set_long_description(clockRecovery,
+      "Requires Recover interrupted playback. Uses the existing two-attempt "
+      "budget for a confirmed stalled VOD clock, never for live playback.");
   obs_properties_add_bool(p, "resume_on_startup",
                           "Resume playback on OBS startup");
   obs_properties_add_bool(p, "remote_requests",

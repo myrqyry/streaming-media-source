@@ -103,6 +103,24 @@ int main() {
   check(interrupted.read(11000, 1, 0).phase == Phase::Starting, "pause restarts grace");
   interrupted.observe(12000, 2, 0, Phase::Starting, 0);
   check(interrupted.read(12000, 2, 0).phase == Phase::Starting, "source change restarts grace");
+  check(shouldRecoverClockStall(Phase::ClockStalled, true, true, false, false, false),
+        "opted-in confirmed VOD stall");
+  check(shouldRecoverClockStall(Phase::StartupStalled, true, true, false, false, false),
+        "opted-in startup stall");
+  check(!shouldRecoverClockStall(Phase::ClockStalled, true, false, false, false, false),
+        "clock recovery is opt-in");
+  check(!shouldRecoverClockStall(Phase::ClockStalled, false, true, false, false, false),
+        "master recovery switch wins");
+  check(!shouldRecoverClockStall(Phase::ClockStalled, true, true, true, false, false),
+        "live source excluded");
+  check(!shouldRecoverClockStall(Phase::ClockStalled, true, true, false, true, false),
+        "pause wins");
+  check(!shouldRecoverClockStall(Phase::StartupStalled, true, true, false, false, true),
+        "seek or queued action wins");
+  for (auto phase : {Phase::Unknown, Phase::Playing, Phase::Starting, Phase::Paused,
+                     Phase::Buffering, Phase::LiveUnverified, Phase::Ended, Phase::Error})
+    check(!shouldRecoverClockStall(phase, true, true, false, false, false),
+          "non-stall does not request clock recovery");
   VodClock clock;
   check(clock.position(8502448) == 0 && !clock.ready(), "uninitialized clock");
   check(!clock.observe(0), "ignore decoder placeholder timestamp");

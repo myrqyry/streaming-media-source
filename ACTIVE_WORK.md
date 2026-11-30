@@ -904,3 +904,18 @@ playing=1 tooltip=1 paused=1 stable=1 resumed=1 idle=1, exit 0.
 Evidence /tmp/sm-daydream.lHVPDH/log (private, may include signed URLs).
 Startup stall itself exercised by deterministic observations, not an
 injected real decoder fault. No production install, restart, or push.
+
+## 2026-11-30 — Opt-in VOD clock recovery
+
+Connected clock_stalled/startup_stalled to existing bounded recovery via
+default-off recover_clock_stalls property, requiring auto_recover. Excludes
+live, paused, superseded epoch/seek, queued actions, pending segment seeks
+and resume gate. Exhausted or disabled budget leaves diagnosis without
+tearing down the decoder. RED missing policy function, GREEN full build
+and 11/11 CTests. Test-only Linux LD_PRELOAD clock injection on actual
+YouTube HLS child; mixed audio and real decoded video before fault, default
+diagnosis without retry, opt-in one retry and actual position/audio
+restoration, pause/stop. CLOCK_FAULT 5/5, PLAYBACK_HEALTH 6/6, exit 0.
+Evidence /tmp/sm-clock-fault.log (may include signed URLs).
+Startup stall recovery policy tested deterministically; live network
+outages and actual frozen decoder not qualified. No install or push.
