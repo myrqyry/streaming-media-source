@@ -94,3 +94,34 @@ process runner with a monotonic deadline, cancellation, bounded retained
 stdout and stderr tail, and terminate/kill escalation. This does not yet
 provide OS-level process-tree containment or a hard bound on Qt's internal
 pipe buffering.
+
+## Local playback health, version 1
+
+Optional native consumers can call the source procedure
+`streaming_media_playback_health_v1(out string phase, out int sampleAgeMs, out int progressAgeMs, out int recoveryAttempts)`
+on a held Streaming Media or Streaming Audio source reference. The snapshot
+is a small coherent copy of video-tick observations, not a network request.
+It contains no source URLs, credentials or media payloads.
+
+Phases: `unknown`, `idle`, `opening`, `starting`, `playing`, `paused`,
+`buffering`, `live_unverified`, `clock_stalled`, `recovering`, `ended`,
+`error`. A playing VOD requires observed positive decoder clock advancement;
+five seconds of a stationary previously advancing clock is `clock_stalled`.
+Seeks, clock reversals, phase changes, media epochs and sampling gaps clear
+progress evidence. Samples older than two seconds or from a superseded
+epoch/seek are unknown. Ages are milliseconds and -1 means unavailable.
+Recovery attempts count the existing bounded two-attempt recovery plan;
+unknown snapshots do not establish a retry count. An initially stationary
+VOD is starting, not a confirmed stall. Live decoder state alone does not
+establish delivery or freshness and is intentionally marked unverified.
+
+The existing media status tooltip consumes this optional procedure.
+There is no new automatic recovery or scene-switching action based on these
+observations. No bitrate, RTT, packet-loss or frozen-frame claim is inferred
+from the decoder clock. Future consumers must treat unknown data separately
+from failure and use user-authorized policy with explicit recovery windows.
+
+The health classifier and expiry are covered by recovery-test. The isolated
+native playback smoke can be run with `SMOKE_PLAYBACK_HEALTH=1` using the
+normal YouTube smoke command. It exercises actual decoded video and mixed
+audio, dock tooltip, pause beyond the stall threshold, resume and stop.

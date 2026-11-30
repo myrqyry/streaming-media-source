@@ -102,7 +102,7 @@ Trusted OBS WebSocket clients can discover sources, submit queue requests and ch
 | Link no longer resolves | Check extractor updates and retry; rollback to the bundled extractor if needed. |
 | TikTok does not open | Use a full public video URL; check file-size limit, available disk space and accessibility. |
 | Collection has missing entries | Check availability and the 100-entry queue limit; some entries fail only at playback time. |
-| Playback stalls | Try lower resolution or software decoding; retry resolution. |
+| Playback stalls | Hover the media status for decoder health, clock progress and retry information; try lower resolution or software decoding and retry resolution. |
 
 Redact signed media URLs, credentials, local paths and private scene information before sharing logs.
 

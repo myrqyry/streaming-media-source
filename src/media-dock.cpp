@@ -1286,6 +1286,23 @@ class MediaDock : public QWidget {
                          .arg(calldata_int(&healthCall, "overflowDrops"));
       }
       calldata_free(&healthCall);
+      calldata_init(&healthCall);
+      if (proc_handler_call(obs_source_get_proc_handler(s.get()),
+                            "streaming_media_playback_health_v1", &healthCall)) {
+        auto phase = QString::fromUtf8(calldata_string(&healthCall, "phase"));
+        phase.replace('_', ' ');
+        const auto age = calldata_int(&healthCall, "sampleAgeMs");
+        const auto progressAge = calldata_int(&healthCall, "progressAgeMs");
+        statusTip += QString("\nPlayback health: %1").arg(phase);
+        if (age >= 0)
+          statusTip += QString(" · sampled %1 ms ago").arg(age);
+        if (progressAge >= 0)
+          statusTip += QString("\nVOD clock last advanced %1 ms ago").arg(progressAge);
+        const auto retries = calldata_int(&healthCall, "recoveryAttempts");
+        if (retries)
+          statusTip += QString("\nRecovery attempts: %1 / 2").arg(retries);
+      }
+      calldata_free(&healthCall);
       status->setToolTip(statusTip);
       auto twitch = canonicalProviderUrl(current);
       auto imageUrl = info.value("thumbnail").toString();

@@ -2,6 +2,7 @@
 #include "media-dock.hpp"
 #include "media-queue.hpp"
 #include "media-recovery.hpp"
+#include "playback-health.hpp"
 #include "media-runtime.hpp"
 #include "media-websocket.hpp"
 #include "playlist-import.hpp"
@@ -151,6 +152,8 @@ struct Source {
   bool played = false, sessionLive = false;
   VodProgress progress;
   RecoveryPlan recovery;
+  PlaybackHealth playbackHealth;
+  std::atomic<uint64_t> healthSeekSerial{0};
   bool retryStartupRestore = false;
   VodClock vodClock;
   std::atomic<bool> finiteHlsClock{false};
@@ -766,6 +769,18 @@ struct Source {
     calldata_set_int(call, "queuedUs", health.queuedUs);
     calldata_set_int(call, "overflowDrops", health.overflowDrops);
   }
+  static void playbackHealthProc(void *data, calldata_t *call) {
+    auto s = static_cast<Source *>(data);
+    auto gen = s->epoch.load();
+    auto seekSerial = s->healthSeekSerial.load();
+    auto snapshot = s->playbackHealth.read(nowMs(), gen, seekSerial);
+    if (gen != s->epoch.load() || seekSerial != s->healthSeekSerial.load())
+      snapshot = {};
+    calldata_set_string(call, "phase", playbackPhaseName(snapshot.phase));
+    calldata_set_int(call, "sampleAgeMs", snapshot.ageMs);
+    calldata_set_int(call, "progressAgeMs", snapshot.progressAgeMs);
+    calldata_set_int(call, "recoveryAttempts", snapshot.attempts);
+  }
   void destroyPreviewGraphics() {
     if (previewStage)
       gs_stagesurface_destroy(previewStage);
@@ -873,6 +888,14 @@ struct Source {
     std::lock_guard<std::mutex> lock(s->mutex);
     calldata_set_string(call, "json", qPrintable(s->mediaInfo));
   }
+  void publishInactiveHealth() {
+    using P = PlaybackPhase;
+    const auto gen = epoch.load();
+    const auto serial = healthSeekSerial.load();
+    const auto phase = loading ? (recovery.attempts() ? P::Recovering : P::Opening)
+                       : failed ? P::Error : finished ? P::Ended : P::Idle;
+    playbackHealth.observe(nowMs(), gen, serial, phase, 0, recovery.attempts());
+  }
   void processQueue() {
     std::deque<QueueCommand> local;
     {
@@ -880,12 +903,15 @@ struct Source {
       local.swap(commands);
     }
     bool ended = false;
+    if (!accept)
+      publishInactiveHealth();
     if (accept) {
       videoWidth = audioOnly ? 0 : obs_source_get_base_width(child);
       videoHeight = audioOnly ? 0 : obs_source_get_base_height(child);
       const bool mediaReady =
           audioOnly ? audioSeen.load() == epoch.load() : videoWidth.load() > 0;
       const auto gen = epoch.load();
+      const auto serial = healthSeekSerial.load();
       auto st = obs_source_media_get_state(child);
       auto pos = obs_source_media_get_time(child),
            dur = obs_source_media_get_duration(child);
@@ -982,6 +1008,16 @@ struct Source {
       if (!resumeGate && mediaReady && !endSignal &&
           (st == OBS_MEDIA_STATE_PLAYING || st == OBS_MEDIA_STATE_PAUSED))
         observeBookmark(gen, pos, sessionLive);
+      using P = PlaybackPhase;
+      const auto phase = endSignal || st == OBS_MEDIA_STATE_ENDED ? P::Ended
+          : st == OBS_MEDIA_STATE_ERROR ? P::Error
+          : desiredPaused || st == OBS_MEDIA_STATE_PAUSED ? P::Paused
+          : resumeGate || st == OBS_MEDIA_STATE_OPENING ? P::Opening
+          : st == OBS_MEDIA_STATE_BUFFERING ? P::Buffering
+          : st == OBS_MEDIA_STATE_PLAYING
+              ? (!mediaReady ? P::Starting : sessionLive ? P::LiveUnverified
+                                                         : pos > 0 ? P::Playing : P::Starting)
+              : P::Unknown;
       bool resumeTimeout =
           resumeGate && resumeDeadline > 0 && nowMs() >= resumeDeadline;
       bool unexpectedStop = played && st == OBS_MEDIA_STATE_STOPPED;
@@ -1023,6 +1059,11 @@ struct Source {
           }
         }
       }
+      if (!accept)
+        publishInactiveHealth();
+      else
+        playbackHealth.observe(nowMs(), gen, serial, phase, pos,
+                               recovery.attempts());
       lastChildState = st;
     }
     if (local.empty() && !ended)
@@ -1450,6 +1491,10 @@ void *create(obs_data_t *settings, obs_source_t *parent) {
                    "out int overflowDrops)",
                    Source::audioHealthProc, s);
   proc_handler_add(proc,
+                   "void streaming_media_playback_health_v1(out string phase, "
+                   "out int sampleAgeMs, out int progressAgeMs, "
+                   "out int recoveryAttempts)", Source::playbackHealthProc, s);
+  proc_handler_add(proc,
                    "void streaming_media_preview(int seen, out int generation, "
                    "out int width, out int height, out string pixels)",
                    Source::previewProc, s);
@@ -1540,6 +1585,7 @@ void seek(void *p, int64_t ms) {
                               std::max<int64_t>(0, s->segmentDuration - 1)));
       return;
     }
+    ++s->healthSeekSerial;
     s->progress.seek(ms);
     obs_source_media_set_time(s->child,
                               s->finiteHlsClock ? s->vodClock.target(ms) : ms);

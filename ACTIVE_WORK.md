@@ -872,3 +872,20 @@ and 11/11 CTests passed. Isolated real libobs/Qt smoke with SMOKE_AUDIO_HEALTH=1
 confirmed registered procedure, empty-source zero counters and actual dock
 tooltip, exit 0. No live-stream playback stress or cross-platform test in
 this checkpoint; no production install or push.
+
+## 2026-11-30 — NOALBS-inspired playback health
+
+Added independent local source-scoped playback health v1 snapshot and existing
+dock tooltip integration. No NOALBS runtime or copied source, no network
+polling, external action or new automatic recovery policy. Five-second
+previously advancing VOD clock stall evidence, two-second freshness limit,
+generation and seek serial validation, gap/phase/clock-reversal reset.
+Live playback explicitly unverified; no network bitrate, RTT or loss claims.
+Deterministic recovery-test RED missing interface then GREEN; final full
+build and 11/11 CTests. Isolated actual YouTube HLS/libobs/Qt playback smoke
+passed twice: playing=1 tooltip=1 paused=1 stable=1 resumed=1 idle=1;
+final log /tmp/sm-playback-health-native-final.log (may contain signed FFmpeg
+URLs, redact before sharing). No real network outage induced or live/audio
+provider path newly qualified. No production install/push. Next: consume
+fresh health in Unscene/Aftermarket, qualify recovery state under injected
+decoder faults, design opt-in failover separately from playback health.

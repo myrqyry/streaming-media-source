@@ -1,4 +1,5 @@
 #include "media-recovery.hpp"
+#include "playback-health.hpp"
 #include <cstdlib>
 #include <iostream>
 static void check(bool ok, const char *msg) {
@@ -31,6 +32,40 @@ int main() {
   plan.reset();
   check(!plan.take(20000) && plan.attempts() == 0,
         "manual stop or new source cancels recovery");
+  PlaybackHealth health;
+  using Phase = PlaybackPhase;
+  check(health.read(0, 1, 0).phase == Phase::Unknown, "no sample is unknown");
+  health.observe(100, 1, 0, Phase::Playing, 1000);
+  check(health.read(100, 1, 0).phase == Phase::Starting, "unconfirmed VOD clock");
+  health.observe(200, 1, 0, Phase::Playing, 1100);
+  check(health.read(200, 1, 0).phase == Phase::Playing, "observed clock advance");
+  for (int64_t t : {1200, 2200, 3200, 4200})
+    health.observe(t, 1, 0, Phase::Playing, 1100);
+  health.observe(5199, 1, 0, Phase::Playing, 1100);
+  check(health.read(5199, 1, 0).phase == Phase::Playing, "stall grace");
+  health.observe(5200, 1, 0, Phase::Playing, 1100);
+  check(health.read(5200, 1, 0).phase == Phase::ClockStalled, "stationary VOD clock");
+  check(health.read(7201, 1, 1).phase == Phase::Unknown, "stale data fails closed");
+  check(health.read(5200, 2, 0).phase == Phase::Unknown, "old epoch fails closed");
+  health.observe(5300, 1, 0, Phase::Playing, 1200);
+  check(health.read(5300, 1, 0).phase == Phase::Playing, "clock recovery");
+  check(health.read(5300, 1, 1).phase == Phase::Unknown, "seek invalidates previous snapshot immediately");
+  health.observe(5400, 1, 1, Phase::Playing, 9000);
+  check(health.read(5400, 1, 1).phase == Phase::Starting, "seek resets evidence");
+  health.observe(5500, 1, 1, Phase::Paused, 9000);
+  health.observe(15000, 1, 1, Phase::Paused, 9000);
+  check(health.read(15000, 1, 1).phase == Phase::Paused, "pause is not a stall");
+  health.observe(15100, 1, 1, Phase::LiveUnverified, 9000);
+  health.observe(25000, 1, 1, Phase::LiveUnverified, 9000);
+  check(health.read(25000, 1, 1).phase == Phase::LiveUnverified, "live clock is not proof");
+  health.observe(25010, 1, 1, Phase::Playing, 9000);
+  health.observe(25020, 1, 1, Phase::Playing, 9100);
+  health.observe(31000, 1, 1, Phase::Playing, 9100);
+  check(health.read(31000, 1, 1).phase == Phase::Starting, "sampling gap resets stall evidence");
+  health.observe(31100, 2, 0, Phase::Recovering, 0, 1);
+  auto snapshot = health.read(31200, 2, 0);
+  check(snapshot.phase == Phase::Recovering && snapshot.ageMs == 100 &&
+        snapshot.attempts == 1, "retry status and timestamp");
   VodClock clock;
   check(clock.position(8502448) == 0 && !clock.ready(), "uninitialized clock");
   check(!clock.observe(0), "ignore decoder placeholder timestamp");

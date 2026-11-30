@@ -265,6 +265,57 @@ int main(int argc, char **argv) {
   obs_add_raw_video_callback(nullptr, videoCb, nullptr);
   audio_convert_info conv{48000, AUDIO_FORMAT_FLOAT_PLANAR, SPEAKERS_STEREO};
   obs_add_raw_audio_callback(0, &conv, mixedCb, nullptr);
+  if (qEnvironmentVariableIntValue("SMOKE_PLAYBACK_HEALTH")) {
+    auto phaseIs = [&](const char *expected) {
+      calldata_t c;
+      calldata_init(&c);
+      const bool called = proc_handler_call(obs_source_get_proc_handler(s),
+          "streaming_media_playback_health_v1", &c);
+      const auto age = calldata_int(&c, "sampleAgeMs");
+      const bool matches = called &&
+          QString::fromUtf8(calldata_string(&c, "phase")) == expected &&
+          age >= 0 && age <= 2000;
+      calldata_free(&c);
+      return matches;
+    };
+    std::unique_ptr<QWidget> dock(createMediaDockWidget());
+    dock->show();
+    auto *status = dock->findChild<QLabel *>("media-status");
+    const bool playing = until(45, [&] {
+      return phaseIs("playing") && mixed > 15 && frames > 15;
+    });
+    const bool tooltip = until(3, [&] {
+      return status && status->toolTip().contains("Playback health: playing");
+    });
+    obs_source_media_play_pause(s, true);
+    const bool paused = until(5, [&] {
+      return phaseIs("paused") &&
+          obs_source_media_get_state(s) == OBS_MEDIA_STATE_PAUSED;
+    });
+    // Wait beyond the clock-stall threshold while intentionally paused.
+    const bool stillPaused = until(7, [&] {
+      static auto since = std::chrono::steady_clock::now();
+      return std::chrono::steady_clock::now() - since >= 6s && phaseIs("paused");
+    });
+    obs_source_media_play_pause(s, false);
+    const bool resumed = until(10, [&] { return phaseIs("playing"); });
+    obs_source_media_stop(s);
+    const bool idle = until(5, [&] { return phaseIs("idle"); });
+    fprintf(stderr, "PLAYBACK_HEALTH playing=%d tooltip=%d paused=%d stable=%d resumed=%d idle=%d\n",
+        playing, tooltip, paused, stillPaused, resumed, idle);
+    dock.reset();
+    obs_remove_raw_video_callback(videoCb, nullptr);
+    obs_remove_raw_audio_callback(0, mixedCb, nullptr);
+    obs_source_remove_audio_capture_callback(s, audioCb, nullptr);
+    obs_set_output_source(0, nullptr);
+    obs_sceneitem_remove(item);
+    obs_scene_release(scene);
+    obs_source_release(s);
+    obs_wait_for_destroy_queue();
+    pump();
+    obs_shutdown();
+    return playing && tooltip && paused && stillPaused && resumed && idle ? 0 : 1;
+  }
   if (!restartMode.isEmpty()) {
     const auto savedPosition = [&] {
       auto *settings = obs_source_get_settings(s);
