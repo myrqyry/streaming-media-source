@@ -150,6 +150,7 @@ struct Source {
   bool played = false, sessionLive = false;
   VodProgress progress;
   RecoveryPlan recovery;
+  bool retryStartupRestore = false;
   VodClock vodClock;
   std::atomic<bool> finiteHlsClock{false};
   std::atomic<bool> segmentVod{false}, segmentSeeking{false},
@@ -257,8 +258,10 @@ struct Source {
     restoringStartup = false;
     seekIssuedAt = holdStableSince = 0;
     holdPosition = -1;
-    if (!preserveRecovery)
+    if (!preserveRecovery) {
       recovery.reset();
+      retryStartupRestore = false;
+    }
     auto gen = ++epoch;
     if (audioHandoff)
       audioHandoff->reset(gen);
@@ -427,6 +430,7 @@ struct Source {
     if (!engine.ready()) {
       m.error = "Media engine missing; open Media engine options in the "
                 "Streaming Media dock";
+      m.retryResolution = false;
       return m;
     }
     QStringList args = {"--ignore-config",
@@ -459,27 +463,37 @@ struct Source {
     p.start();
     if (!p.waitForStarted(1500)) {
       m.error = "Cannot launch yt-dlp";
+      m.retryResolution = false;
       return m;
     }
-    QByteArray output;
+    QByteArray output, diagnostics;
+    auto drainDiagnostics = [&] {
+      diagnostics += p.readAllStandardError();
+      constexpr int limit = 64 * 1024;
+      if (diagnostics.size() > limit)
+        diagnostics = diagnostics.right(limit);
+    };
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
     while (p.state() != QProcess::NotRunning) {
       p.waitForFinished(100);
       output += p.readAllStandardOutput();
-      p.readAllStandardError();
+      drainDiagnostics();
       if (closing || epoch != r.id ||
           std::chrono::steady_clock::now() > deadline ||
           output.size() > 16 * 1024 * 1024) {
         p.kill();
         p.waitForFinished(1000);
-        m.error = "Resolution cancelled or timed out";
+        m.error = "Resolution cancelled, timed out, or response too large";
+        m.retryResolution = !closing && epoch == r.id && output.size() <= 16 * 1024 * 1024;
         return m;
       }
     }
     output += p.readAllStandardOutput();
+    drainDiagnostics();
     if (p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
-      m.error = "yt-dlp could not resolve this video; check extractor/runtime "
-                "availability";
+      const auto failure = classifyExtractorFailure(diagnostics);
+      m.error = failure.message;
+      m.retryResolution = failure.retryable;
       return m;
     }
     if (provider == MediaProvider::TikTok && !audioOnly)
@@ -626,6 +640,7 @@ struct Source {
     if (!recovery.schedule(nowMs(), position, live, enabled))
       return false;
     auto attempt = recovery.attempts();
+    retryStartupRestore = restoringStartup;
     cancel(true);
     loading = true;
     {
@@ -1117,6 +1132,7 @@ struct Source {
       }
       if (req.recover) {
         req.resumeMs = attempt->position;
+        req.startupRestore = retryStartupRestore;
         queue(req, true);
         std::lock_guard<std::mutex> l(mutex);
         error = QString("Reconnecting · attempt %1 of 2").arg(attempt->attempt);
@@ -1134,9 +1150,10 @@ struct Source {
     if (!r || epoch != r->req.id)
       return;
     if (!r->media.error.isEmpty() || !child) {
-      if (!recovery.attempts() || !scheduleRecovery(r->req.resumeMs, false)) {
+      const bool retryable = r->media.retryResolution.value_or(recovery.attempts() > 0);
+      if (!child || !retryable || !scheduleRecovery(r->req.resumeMs, false)) {
         resumeGate = false;
-        fail(r->media.error);
+        fail(child ? r->media.error : QString("Native media decoder unavailable"));
       }
       blog(LOG_WARNING, "[streaming-media] %s", qPrintable(r->media.error));
       return;

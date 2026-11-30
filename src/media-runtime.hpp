@@ -25,3 +25,11 @@ QString manualRuntimeDirectory(const QString &managed);
 MediaRuntime selectMediaRuntime(const QString &bundle, const QString &managed,
                                 const QStringList &paths = {},
                                 bool systemFallback = true);
+
+// Classify untrusted stderr into fixed, safe diagnostics. Never return raw
+// extractor text (it may contain signed URLs, credentials, or local paths).
+struct ExtractorFailure {
+  QString message;
+  bool retryable;
+};
+ExtractorFailure classifyExtractorFailure(const QByteArray &stderrText);

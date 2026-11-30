@@ -37,6 +37,18 @@ static void fixture(const QString &path, bool executable = true) {
 }
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
+  // Only fixed messages cross the extractor boundary. Never echo stderr.
+  auto temporary = classifyExtractorFailure("ERROR: HTTP Error 503: Service Unavailable https://example.invalid/?token=SECRET");
+  check(temporary.retryable && temporary.message.contains("503") &&
+        !temporary.message.contains("SECRET") && !temporary.message.contains("http"), "safe transient diagnostic");
+  auto limited = classifyExtractorFailure("ERROR: HTTP Error 429: Too Many Requests");
+  check(!limited.retryable && limited.message.contains("429"), "do not hammer rate limits");
+  check(!classifyExtractorFailure("ERROR: This video is private").retryable, "private video is terminal");
+  check(!classifyExtractorFailure("ERROR: Sign in to confirm you’re not a bot").retryable, "sign-in restriction is terminal");
+  check(!classifyExtractorFailure("ERROR: Video unavailable").retryable, "unavailable video is terminal");
+  check(classifyExtractorFailure("ERROR: The read operation timed out").retryable, "timeout can retry");
+  check(classifyExtractorFailure("ERROR: unexpected provider response SECRET").retryable &&
+        !classifyExtractorFailure("ERROR: unexpected provider response SECRET").message.contains("SECRET"), "unknown failure bounded and private");
   QTemporaryDir tmp;
   auto root = tmp.path();
   QDir(root).mkdir("bundled");

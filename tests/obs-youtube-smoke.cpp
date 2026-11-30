@@ -174,6 +174,8 @@ int main(int argc, char **argv) {
   auto d = obs_data_create();
   obs_data_set_string(d, "url", argv[2]);
   obs_data_set_bool(d, "hw", qEnvironmentVariableIntValue("SMOKE_HW") != 0);
+  if (qEnvironmentVariableIntValue("SMOKE_NO_RECOVERY"))
+    obs_data_set_bool(d, "auto_recover", false);
   const bool audioMode = qEnvironmentVariableIntValue("SMOKE_AUDIO") != 0;
   const auto restartMode = qEnvironmentVariable("SMOKE_RESTART_MODE");
   const auto restartFile = qEnvironmentVariable("SMOKE_RESTART_FILE");
@@ -317,6 +319,33 @@ int main(int argc, char **argv) {
     pump();
     obs_shutdown();
     return ok ? 0 : 1;
+  }
+  const auto expectedError = qEnvironmentVariable("SMOKE_EXPECT_ERROR");
+  if (!expectedError.isEmpty()) {
+    bool failed = until(15, [&] {
+      return obs_source_media_get_state(s) == OBS_MEDIA_STATE_ERROR;
+    });
+    calldata_t c;
+    calldata_init(&c);
+    proc_handler_call(obs_source_get_proc_handler(s), "streaming_media_status", &c);
+    const auto error = QString::fromUtf8(calldata_string(&c, "error"));
+    calldata_free(&c);
+    bool safe = error == expectedError && !error.contains("PRIVATE_FIXTURE");
+    fprintf(stderr, "EXTRACTOR_FAILURE terminal=%d diagnostic=%d\n", failed, safe);
+    obs_source_media_stop(s);
+    pump();
+    obs_remove_raw_video_callback(videoCb, nullptr);
+    obs_remove_raw_audio_callback(0, mixedCb, nullptr);
+    obs_source_remove_audio_capture_callback(s, audioCb, nullptr);
+    obs_set_output_source(0, nullptr);
+    obs_sceneitem_remove(item);
+    obs_scene_release(scene);
+    obs_source_release(s);
+    for (int i = 0; i < 20; ++i) { pump(); std::this_thread::sleep_for(20ms); }
+    obs_wait_for_destroy_queue();
+    pump();
+    obs_shutdown();
+    return failed && safe ? 0 : 1;
   }
   // Exercise the previously inverted parent/child filter lock order while
   // actual decoder audio is arriving. Keep one source ref until the probe

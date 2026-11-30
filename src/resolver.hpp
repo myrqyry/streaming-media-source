@@ -4,6 +4,7 @@
 #include <QList>
 #include <QString>
 #include <memory>
+#include <optional>
 class QTemporaryDir;
 enum class MediaProvider {
   Unknown,
@@ -42,6 +43,8 @@ struct Media {
   QJsonObject info;
   std::shared_ptr<QTemporaryDir> temporaryMedia;
   QString localFile;
+  // Unset preserves the existing recovery policy for format/probe failures.
+  std::optional<bool> retryResolution;
   bool live = false;
   bool hlsDirect = false;
   bool segmentVod = false;

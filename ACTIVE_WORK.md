@@ -822,3 +822,24 @@ retaining skip/failure/error rejection and permitting extra passing cases.
 Eight Python verifier tests pass, including minimum/extra/bad-report cases;
 real local 10-case CTest JUnit accepted. No plugin runtime changes. New
 hosted run must qualify native packaging; no installation or release.
+
+## 2026-11-29 initial extractor recovery and private diagnostics
+Production log showed three initial yt-dlp resolution failures; raw cause
+unknown because old code discarded stderr. Installed bundled yt-dlp
+2026.11.23 and Deno 2.9.8 resolved the saved video later; exact installed
+module passed real playback/resume smoke. Older system extractor reported
+challenge errors. RED isolated extractor wrapper failed once with 503 and
+old plugin remained ERROR, zero decoded frames/audio. Fixed classification
+returns only fixed messages, bounded 64KiB stderr tail, no raw text; initial
+transient/unknown extractor failures reuse existing two-retry budget and
+startup restore intent. Rate-limit/access/private/missing engine failures
+do not auto-retry. GREEN 10/10 CTests, four isolated libobs scenarios:
+real video/audio after injected 503, budget exhaustion (three invocations),
+429 (one), auto_recover disabled (one); no synthetic secret in logs. Real
+pause/resume/seek/teardown passed after injected failure. Evidence
+/tmp/sm-retry-suite.log, /tmp/sm-retry-native-final.log and its evidence
+directory, /tmp/sm-initial-retry.*. No real provider outage was induced.
+Installed exact tested module atomically; backup /home/myrqyry/loam/obs-streaming-media/build/initial-recovery-backup.HAjXy7. Runtime,
+scene settings and existing OBS processes unchanged. No push/restart.
+Only Linux YouTube path exercised; other providers/platforms not newly
+qualified. Local branch was one README-only commit behind origin/master.

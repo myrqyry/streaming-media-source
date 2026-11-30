@@ -157,3 +157,34 @@ MediaRuntime selectMediaRuntime(const QString &bundle, const QString &managed,
   }
   return findMediaRuntime({}, paths, systemFallback);
 }
+
+ExtractorFailure classifyExtractorFailure(const QByteArray &stderrText) {
+  const auto error = stderrText.toLower();
+  auto has = [&](const char *pattern) { return error.contains(pattern); };
+  if (has("http error 429") || has("too many requests"))
+    return {"Media provider rate limited requests (429); retry later", false};
+  if (has("sign in") || has("login required") || has("authentication required") ||
+      has("age-restricted") || has("members-only"))
+    return {"Media provider requires sign-in or restricted access", false};
+  if (has("private video") || has("video is private") || has("video unavailable") ||
+      has("video is unavailable") || has("not available in your country") ||
+      has("unsupported url") || has("http error 404"))
+    return {"Media is unavailable, private, or unsupported", false};
+  if (has("no space left on device") || has("disk quota exceeded"))
+    return {"Media extractor ran out of disk space", false};
+  if (has("http error 403"))
+    return {"Media provider refused the request (403); check access or retry later", false};
+  if (has("http error 503"))
+    return {"Media provider temporarily unavailable (503)", true};
+  if (has("http error 500") || has("http error 502") || has("http error 504"))
+    return {"Media provider server error (5xx)", true};
+  if (has("timed out") || has("timeout") || has("connection reset") ||
+      has("temporary failure in name resolution") || has("network is unreachable"))
+    return {"Media provider network connection failed or timed out", true};
+  if (has("certificate verify failed") || has("ssl certificate"))
+    return {"Media extractor could not verify the TLS certificate", false};
+  if (has("challenge solving failed") || has("javascript runtime") ||
+      has("signature solving failed"))
+    return {"Media extractor JavaScript challenge failed; check engine updates", false};
+  return {"Media extractor failed; check provider availability or engine updates", true};
+}
