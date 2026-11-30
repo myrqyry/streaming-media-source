@@ -4,7 +4,7 @@
 
 enum class PlaybackPhase {
   Unknown, Idle, Opening, Starting, Playing, Paused, Buffering,
-  LiveUnverified, ClockStalled, Recovering, Ended, Error
+  LiveUnverified, ClockStalled, Recovering, Ended, Error, StartupStalled
 };
 inline const char *playbackPhaseName(PlaybackPhase phase) {
   switch (phase) {
@@ -16,6 +16,7 @@ inline const char *playbackPhaseName(PlaybackPhase phase) {
   case PlaybackPhase::Buffering: return "buffering";
   case PlaybackPhase::LiveUnverified: return "live_unverified";
   case PlaybackPhase::ClockStalled: return "clock_stalled";
+  case PlaybackPhase::StartupStalled: return "startup_stalled";
   case PlaybackPhase::Recovering: return "recovering";
   case PlaybackPhase::Ended: return "ended";
   case PlaybackPhase::Error: return "error";
@@ -30,21 +31,30 @@ struct PlaybackHealthSnapshot {
 // Tick-owned observations; readers copy a small coherent snapshot. A clock
 // stall is evidence about the VOD decoder clock, not network or frame health.
 class PlaybackHealth {
-  static constexpr int64_t staleMs = 2000, stallMs = 5000;
+  static constexpr int64_t staleMs = 2000, stallMs = 5000, startupStallMs = 10000;
   mutable std::mutex mutex;
   uint64_t generation = 0, seek = 0;
-  int64_t sampledAt = -1, lastPosition = -1, advancedAt = -1;
+  int64_t sampledAt = -1, lastPosition = -1, advancedAt = -1, startupAt = -1;
   PlaybackPhase input = PlaybackPhase::Unknown;
   PlaybackHealthSnapshot latest;
 public:
   void observe(int64_t now, uint64_t gen, uint64_t seekSerial,
-               PlaybackPhase phase, int64_t position, int attempts = 0) {
+               PlaybackPhase phase, int64_t position, int attempts = 0,
+               bool vodClockExpected = true) {
     std::lock_guard<std::mutex> lock(mutex);
-    const bool continuous = sampledAt >= 0 && now >= sampledAt &&
-                            now - sampledAt <= staleMs &&
-                            generation == gen && seek == seekSerial &&
+    const bool sameEpoch = sampledAt >= 0 && now >= sampledAt &&
+                           now - sampledAt <= staleMs &&
+                           generation == gen && seek == seekSerial;
+    const bool continuous = sameEpoch && vodClockExpected &&
                             input == PlaybackPhase::Playing &&
                             phase == PlaybackPhase::Playing;
+    const bool expectingClock = vodClockExpected &&
+        (phase == PlaybackPhase::Starting || phase == PlaybackPhase::Playing);
+    if (!expectingClock)
+      startupAt = -1;
+    else if (!sameEpoch || startupAt < 0 || position < lastPosition ||
+             (input == PlaybackPhase::Playing && phase == PlaybackPhase::Starting))
+      startupAt = now;
     if (!continuous || position < lastPosition)
       advancedAt = -1;
     else if (position > lastPosition)
@@ -55,10 +65,14 @@ public:
     sampledAt = now;
     input = phase;
     latest = {phase, 0, advancedAt < 0 ? -1 : now - advancedAt, attempts};
-    if (phase == PlaybackPhase::Playing)
-      latest.phase = advancedAt < 0 ? PlaybackPhase::Starting :
-          (latest.progressAgeMs >= stallMs ? PlaybackPhase::ClockStalled
-                                          : PlaybackPhase::Playing);
+    if (expectingClock) {
+      if (advancedAt < 0)
+        latest.phase = now - startupAt >= startupStallMs
+                           ? PlaybackPhase::StartupStalled : PlaybackPhase::Starting;
+      else
+        latest.phase = latest.progressAgeMs >= stallMs
+                           ? PlaybackPhase::ClockStalled : PlaybackPhase::Playing;
+    }
   }
   PlaybackHealthSnapshot read(int64_t now, uint64_t gen, uint64_t seekSerial) const {
     std::lock_guard<std::mutex> lock(mutex);

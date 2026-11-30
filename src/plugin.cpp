@@ -1063,7 +1063,7 @@ struct Source {
         publishInactiveHealth();
       else
         playbackHealth.observe(nowMs(), gen, serial, phase, pos,
-                               recovery.attempts());
+                               recovery.attempts(), !sessionLive);
       lastChildState = st;
     }
     if (local.empty() && !ended)

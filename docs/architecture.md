@@ -104,15 +104,19 @@ is a small coherent copy of video-tick observations, not a network request.
 It contains no source URLs, credentials or media payloads.
 
 Phases: `unknown`, `idle`, `opening`, `starting`, `playing`, `paused`,
-`buffering`, `live_unverified`, `clock_stalled`, `recovering`, `ended`,
+`buffering`, `live_unverified`, `clock_stalled`, `startup_stalled`,
+`recovering`, `ended`,
 `error`. A playing VOD requires observed positive decoder clock advancement;
 five seconds of a stationary previously advancing clock is `clock_stalled`.
 Seeks, clock reversals, phase changes, media epochs and sampling gaps clear
-progress evidence. Samples older than two seconds or from a superseded
+progress evidence. A continuous VOD decoder PLAYING observation without any
+confirmed advancement for ten seconds is `startup_stalled` (including zero
+or positive stationary clock values). Opening, buffering, pause, seek and
+live startup do not count toward that window. Samples older than two seconds or from a superseded
 epoch/seek are unknown. Ages are milliseconds and -1 means unavailable.
 Recovery attempts count the existing bounded two-attempt recovery plan;
-unknown snapshots do not establish a retry count. An initially stationary
-VOD is starting, not a confirmed stall. Live decoder state alone does not
+unknown snapshots do not establish a retry count. A startup stall has no measured last-advance age (-1) and is distinct
+from a previously advancing clock stall. Live decoder state alone does not
 establish delivery or freshness and is intentionally marked unverified.
 
 The existing media status tooltip consumes this optional procedure.

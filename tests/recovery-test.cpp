@@ -2,6 +2,7 @@
 #include "playback-health.hpp"
 #include <cstdlib>
 #include <iostream>
+#include <string>
 static void check(bool ok, const char *msg) {
   if (!ok) {
     std::cerr << msg << '\n';
@@ -66,6 +67,42 @@ int main() {
   auto snapshot = health.read(31200, 2, 0);
   check(snapshot.phase == Phase::Recovering && snapshot.ageMs == 100 &&
         snapshot.attempts == 1, "retry status and timestamp");
+  // A decoder which claims PLAYING but never advances must not remain
+  // indefinitely indistinguishable from ordinary startup.
+  PlaybackHealth startup;
+  for (int64_t t = 0; t < 10000; t += 1000)
+    startup.observe(t, 1, 0, Phase::Starting, 0);
+  check(startup.read(9000, 1, 0).phase == Phase::Starting, "startup grace");
+  startup.observe(10000, 1, 0, Phase::Starting, 0);
+  check(std::string(playbackPhaseName(startup.read(10000, 1, 0).phase)) ==
+            "startup_stalled", "never advancing decoder is diagnosed");
+  check(startup.read(10000, 1, 0).progressAgeMs == -1,
+        "startup stall must not invent a last advance");
+  startup.observe(11000, 1, 0, Phase::Playing, 100);
+  startup.observe(12000, 1, 0, Phase::Playing, 200);
+  check(startup.read(12000, 1, 0).phase == Phase::Playing, "startup recovers");
+  PlaybackHealth seekStart;
+  for (int64_t t = 0; t <= 10000; t += 1000)
+    seekStart.observe(t, 1, 0, Phase::Playing, 100);
+  check(std::string(playbackPhaseName(seekStart.read(10000, 1, 0).phase)) ==
+            "startup_stalled", "positive but never advancing clock");
+  seekStart.observe(11000, 1, 1, Phase::Playing, 100);
+  check(seekStart.read(11000, 1, 1).phase == Phase::Starting, "seek restarts startup grace");
+  seekStart.observe(21000, 1, 1, Phase::Playing, 100);
+  check(seekStart.read(21000, 1, 1).phase == Phase::Starting, "gap restarts startup grace");
+  PlaybackHealth liveStart;
+  for (int64_t t = 0; t <= 12000; t += 1000)
+    liveStart.observe(t, 1, 0, Phase::Starting, 0, 0, false);
+  check(liveStart.read(12000, 1, 0).phase == Phase::Starting,
+        "live startup cannot diagnose VOD clock stall");
+  PlaybackHealth interrupted;
+  for (int64_t t = 0; t < 10000; t += 1000)
+    interrupted.observe(t, 1, 0, Phase::Starting, 0);
+  interrupted.observe(10000, 1, 0, Phase::Paused, 0);
+  interrupted.observe(11000, 1, 0, Phase::Starting, 0);
+  check(interrupted.read(11000, 1, 0).phase == Phase::Starting, "pause restarts grace");
+  interrupted.observe(12000, 2, 0, Phase::Starting, 0);
+  check(interrupted.read(12000, 2, 0).phase == Phase::Starting, "source change restarts grace");
   VodClock clock;
   check(clock.position(8502448) == 0 && !clock.ready(), "uninitialized clock");
   check(!clock.observe(0), "ignore decoder placeholder timestamp");

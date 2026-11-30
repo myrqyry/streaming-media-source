@@ -889,3 +889,18 @@ URLs, redact before sharing). No real network outage induced or live/audio
 provider path newly qualified. No production install/push. Next: consume
 fresh health in Unscene/Aftermarket, qualify recovery state under injected
 decoder faults, design opt-in failover separately from playback health.
+
+## 2026-11-30 — Daydream-inspired VOD startup watchdog evidence
+
+Distinguish a decoder reporting PLAYING without confirmed VOD clock
+advancement for ten continuous seconds (`startup_stalled`) from the
+existing five-second previously advancing clock stall. Explicit live-session
+exclusion, reset on discontinuity/seek/generation/gap/pause; no new retry
+or scene-switch behavior, no invented progress age. Existing v1 source
+proc and tooltip expose the additional string phase. Regression RED
+"never advancing decoder is diagnosed"; GREEN native build and 11/11
+CTests. Actual isolated libobs/Qt public YouTube playback-health smoke:
+playing=1 tooltip=1 paused=1 stable=1 resumed=1 idle=1, exit 0.
+Evidence /tmp/sm-daydream.lHVPDH/log (private, may include signed URLs).
+Startup stall itself exercised by deterministic observations, not an
+injected real decoder fault. No production install, restart, or push.
