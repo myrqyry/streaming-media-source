@@ -68,4 +68,56 @@ int main() {
   bridge.stop();
   check(!bridge.push(planes, 4, 1000, 48000, SPEAKERS_STEREO, 2),
         "stop rejects new capture");
+  // A stalled sink must not accumulate seconds of large PCM packets.
+  std::mutex backlogMutex;
+  std::condition_variable backlogCv;
+  bool blocked = false, unblock = false;
+  std::vector<uint64_t> received;
+  AudioHandoff bounded([&](const AudioPacket &p) {
+    std::unique_lock<std::mutex> l(backlogMutex);
+    if (!blocked) {
+      blocked = true;
+      backlogCv.notify_all();
+      backlogCv.wait(l, [&] { return unblock; });
+    }
+    received.push_back(p.timestamp);
+    backlogCv.notify_all();
+  });
+  bounded.reset(3);
+  std::vector<float> pcm(4800, .5f);
+  const uint8_t *large[MAX_AV_PLANES] = {
+      reinterpret_cast<const uint8_t *>(pcm.data()),
+      reinterpret_cast<const uint8_t *>(pcm.data())};
+  check(bounded.push(large, 4800, 1, 48000, SPEAKERS_STEREO, 3),
+        "initial 100ms packet");
+  {
+    std::unique_lock<std::mutex> l(backlogMutex);
+    check(backlogCv.wait_for(l, 2s, [&] { return blocked; }),
+          "backlog sink blocked");
+  }
+  for (uint64_t i = 2; i <= 6; ++i)
+    check(bounded.push(large, 4800, i, 48000, SPEAKERS_STEREO, 3),
+          "bounded backlog admits recent packet");
+  auto health = bounded.health();
+  check(health.queuedUs == 200000 && health.overflowDrops == 3,
+        "queue health reports duration and evicted packets");
+  check(!bounded.push(nullptr, 4800, 7, 48000, SPEAKERS_STEREO, 3),
+        "null input rejected");
+  check(!bounded.push(large, 4800, 7, 8000, SPEAKERS_STEREO, 3),
+        "individual packet beyond budget rejected");
+  {
+    std::unique_lock<std::mutex> l(backlogMutex);
+    unblock = true;
+    backlogCv.notify_all();
+    check(backlogCv.wait_for(
+              l, 2s, [&] { return !received.empty() && received.back() == 6; }),
+          "latest backlog packet delivered");
+    check(received == std::vector<uint64_t>{1, 5, 6},
+          "250ms queue retains only newest two 100ms packets");
+  }
+  check(bounded.health().queuedUs == 0, "queue duration drains");
+  bounded.reset(4);
+  check(bounded.health().queuedUs == 0 && bounded.health().overflowDrops == 3,
+        "reset clears duration but retains lifetime overflow telemetry");
+  bounded.stop();
 }

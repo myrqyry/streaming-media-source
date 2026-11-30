@@ -1244,7 +1244,19 @@ class MediaDock : public QWidget {
       if (w && h)
         text += QString(" · %1 × %2").arg(w).arg(h);
       status->setText(error.isEmpty() ? text : error);
-      status->setToolTip(status->text());
+      QString statusTip = status->text();
+      calldata_t healthCall;
+      calldata_init(&healthCall);
+      if (proc_handler_call(obs_source_get_proc_handler(s.get()),
+                            "streaming_media_audio_health_v1", &healthCall)) {
+        statusTip += QString("\nQueued audio: %1 ms / 250 ms"
+                             "\nOverflow packets dropped (source lifetime): %2")
+                         .arg(calldata_int(&healthCall, "queuedUs") / 1000.0, 0,
+                              'f', 1)
+                         .arg(calldata_int(&healthCall, "overflowDrops"));
+      }
+      calldata_free(&healthCall);
+      status->setToolTip(statusTip);
       auto twitch = canonicalProviderUrl(current);
       auto imageUrl = info.value("thumbnail").toString();
       const bool playingFrame =
@@ -1349,6 +1361,7 @@ public:
     title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     title->setProperty("class", "text-bold");
     status = new QLabel(this);
+    status->setObjectName("media-status");
     status->setProperty("class", "text-muted");
     status->setWordWrap(true);
     status->setTextFormat(Qt::PlainText);

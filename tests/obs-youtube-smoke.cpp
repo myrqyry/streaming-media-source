@@ -196,6 +196,31 @@ int main(int argc, char **argv) {
   obs_data_release(d);
   if (!s)
     return 2;
+  if (qEnvironmentVariableIntValue("SMOKE_AUDIO_HEALTH")) {
+    calldata_t c;
+    calldata_init(&c);
+    const bool registered = proc_handler_call(
+        obs_source_get_proc_handler(s), "streaming_media_audio_health_v1", &c);
+    const bool idle = calldata_int(&c, "queuedUs") == 0 &&
+                      calldata_int(&c, "overflowDrops") == 0;
+    calldata_free(&c);
+    std::unique_ptr<QWidget> dock(createMediaDockWidget());
+    dock->show();
+    auto *status = dock->findChild<QLabel *>("media-status");
+    const bool visible = until(3, [&] {
+      return status &&
+             status->toolTip().contains("Queued audio: 0.0 ms / 250 ms") &&
+             status->toolTip().contains(
+                 "Overflow packets dropped (source lifetime): 0");
+    });
+    std::cout << "AUDIO_HEALTH registered=" << registered << " idle=" << idle
+              << " tooltip=" << visible << std::endl;
+    dock.reset();
+    obs_source_release(s);
+    pump();
+    obs_shutdown();
+    return registered && idle && visible ? 0 : 1;
+  }
   if (qEnvironmentVariableIntValue("SMOKE_ACTIONS")) {
     auto *proc = obs_source_get_proc_handler(s);
     calldata_t c;

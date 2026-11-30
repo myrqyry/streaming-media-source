@@ -759,6 +759,13 @@ struct Source {
     calldata_set_int(call, "width", s->videoWidth.load());
     calldata_set_int(call, "height", s->videoHeight.load());
   }
+  static void audioHealthProc(void *data, calldata_t *call) {
+    auto s = static_cast<Source *>(data);
+    const auto health = s->audioHandoff ? s->audioHandoff->health()
+                                        : AudioHandoff::Health{};
+    calldata_set_int(call, "queuedUs", health.queuedUs);
+    calldata_set_int(call, "overflowDrops", health.overflowDrops);
+  }
   void destroyPreviewGraphics() {
     if (previewStage)
       gs_stagesurface_destroy(previewStage);
@@ -1438,6 +1445,10 @@ void *create(obs_data_t *settings, obs_source_t *parent) {
                    "void streaming_media_status(out string title, out string "
                    "error, out int width, out int height)",
                    Source::statusProc, s);
+  proc_handler_add(proc,
+                   "void streaming_media_audio_health_v1(out int queuedUs, "
+                   "out int overflowDrops)",
+                   Source::audioHealthProc, s);
   proc_handler_add(proc,
                    "void streaming_media_preview(int seen, out int generation, "
                    "out int width, out int height, out string pixels)",

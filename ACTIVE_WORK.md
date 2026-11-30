@@ -858,3 +858,17 @@ discovered=0, GREEN discovered=1 count=3 invalid=1 on=1 off=1, exit 0.
 Full 11/11 CTests on final module. No production install or push. Remaining:
 OS-level process-tree containment, shared consumer qualification, other
 platforms and full result/event protocol.
+
+## 2026-11-30 — Audio handoff duration budget and health
+Bound the existing 16-packet preallocated queue to 250 ms of queued PCM
+(excluding one in-flight packet), using each packet's actual sample rate;
+evict oldest packets on overflow, reject oversized or null input, and clear
+duration on generation reset. No callback-to-parent lock inversion or new
+consumer thread. Lifetime overflow count and approximate queued duration
+are available via optional streaming_media_audio_health_v1 and dock status
+tooltip. Regression with a deliberately blocked consumer failed on the old
+queue then passed (only latest two 100 ms packets retained). Native build
+and 11/11 CTests passed. Isolated real libobs/Qt smoke with SMOKE_AUDIO_HEALTH=1
+confirmed registered procedure, empty-source zero counters and actual dock
+tooltip, exit 0. No live-stream playback stress or cross-platform test in
+this checkpoint; no production install or push.
