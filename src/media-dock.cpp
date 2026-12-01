@@ -1,3 +1,4 @@
+#include "thumbnail-assets.hpp"
 #include "media-dock.hpp"
 #include "mingcute-icons.hpp"
 #include "media-queue.hpp"
@@ -123,21 +124,6 @@ QString infoTooltip(const QJsonObject &info) {
 QString cacheKey(const QString &url) {
   auto twitch = canonicalProviderUrl(url);
   return twitch.isEmpty() ? videoId(url) : twitch;
-}
-QImage decodeThumbnail(const QByteArray &bytes, QSize target) {
-  QBuffer buffer;
-  buffer.setData(bytes);
-  buffer.open(QIODevice::ReadOnly);
-  QImageReader reader(&buffer);
-  auto format = reader.format().toLower();
-  if (format != "jpeg" && format != "png" && format != "webp")
-    return {};
-  auto size = reader.size();
-  if (!size.isValid() || size.width() > 1920 || size.height() > 1920 ||
-      qint64(size.width()) * size.height() > 1920 * 1080)
-    return {};
-  reader.setScaledSize(size.scaled(target, Qt::KeepAspectRatio));
-  return reader.read();
 }
 QString stateText(enum obs_media_state state) {
   switch (state) {
@@ -592,6 +578,8 @@ class MediaDock : public QWidget {
   QTimer *timer;
   QNetworkAccessManager *network;
   QPointer<QNetworkReply> thumbnailReply;
+  media::ThumbWorker thumbnails{media::decodeThumbJob};
+  bool playlistDecodePending = false;
   QString thumbId, sourceId, queueJson;
   QStringList queueUrls;
   QCache<QString, CachedPlaylistItem> playlistCache{128};
@@ -822,6 +810,7 @@ class MediaDock : public QWidget {
       } else
         return;
     }
+    thumbnails.cancel(0);
     thumbId = id;
     seenPreviewGeneration = 0;
     previewWait.invalidate();
@@ -864,13 +853,7 @@ class MediaDock : public QWidget {
         thumbnailReply = nullptr;
         if (id == thumbId && reply->error() == QNetworkReply::NoError &&
             reply->bytesAvailable() <= 1024 * 1024) {
-          auto bytes = reply->readAll();
-          auto image = decodeThumbnail(bytes, QSize(320, 180));
-          if (!image.isNull()) {
-            thumbnail->setText({});
-            previewImage = image;
-            scalePreview();
-          }
+          thumbnails.request(0, {id, reply->readAll(), QSize(320, 180), {} });
         }
       }
       reply->deleteLater();
@@ -898,6 +881,7 @@ class MediaDock : public QWidget {
     }
     if (image.isNull())
       return;
+    thumbnails.cancel(0);
     seenPreviewGeneration = gen;
     previewWait.invalidate();
     if (thumbnailReply) {
@@ -1048,7 +1032,7 @@ class MediaDock : public QWidget {
     p->start();
   }
   void fetchVisibleMetadata() {
-    if (shuttingDown || playlistReply || metadataProcess || importProcess ||
+    if (shuttingDown || playlistDecodePending || playlistReply || metadataProcess || importProcess ||
         !isVisible() || !queue->isVisible() || !queue->count())
       return;
     for (int row = 0; row < queue->count(); ++row) {
@@ -1129,7 +1113,9 @@ class MediaDock : public QWidget {
                         if (!parsed.author.isEmpty())
                           cached->metadata.author = parsed.author;
                       } else if (!cached->generated) {
-                        cached->image = decodeThumbnail(bytes, QSize(160, 90));
+                        cached->imageDone = false;
+                        playlistDecodePending = thumbnails.request(1, {id, std::move(bytes), QSize(160, 90), reply->url().toString()});
+                        if (!playlistDecodePending) cached->imageDone = true;
                       }
                     }
                     refreshQueueMetadata(id);
@@ -1161,6 +1147,24 @@ class MediaDock : public QWidget {
   void refresh() {
     if (shuttingDown)
       return;
+    if (auto r = thumbnails.take(0)) {
+      if (r->id == thumbId && !thumbnail->property("generatedPreview").toBool() && !r->image.isNull()) {
+        previewImage = std::move(r->image);
+        thumbnail->setText({});
+        scalePreview();
+      }
+    }
+    if (auto r = thumbnails.take(1)) {
+      playlistDecodePending = false;
+      if (auto *cached = playlistCache.object(r->id)) {
+        const auto url = cached->metadata.details.value("thumbnail").toString();
+        if (!cached->generated && (url.isEmpty() || QUrl(url) == QUrl(r->url))) {
+          cached->imageDone = true;
+          if (!r->image.isNull()) cached->image = std::move(r->image);
+        }
+        refreshQueueMetadata(r->id);
+      }
+    }
     pollImportReceipt();
     if (refreshCount++ % 4 == 0)
       refreshSources();
@@ -1676,6 +1680,8 @@ public:
     refresh();
   }
   ~MediaDock() override {
+    shuttingDown = true;
+    thumbnails.stop();
     cancelMetadata();
     cancelImport({});
     stopEngineUpdate();
@@ -1685,6 +1691,7 @@ public:
     cancelImport({});
     stopEngineUpdate();
     shuttingDown = true;
+    thumbnails.stop();
     timer->stop();
     if (playlistReply)
       playlistReply->abort();

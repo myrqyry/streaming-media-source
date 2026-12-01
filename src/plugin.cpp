@@ -1,3 +1,4 @@
+#include "async-image-source.hpp"
 #include "audio-handoff.hpp"
 #include "media-dock.hpp"
 #include "media-queue.hpp"
@@ -1699,6 +1700,7 @@ bool obs_module_load(void) {
   i.video_get_color_space = nullptr;
   i.icon_type = OBS_ICON_TYPE_AUDIO_OUTPUT;
   obs_register_source(&i);
+  registerAsyncImageSource();
   registerMediaDock(bundlePath(), managedPath());
   blog(LOG_INFO, "[streaming-media] Loaded 0.6.0");
   return true;

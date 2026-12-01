@@ -125,3 +125,22 @@ For public media you have permission to play or rebroadcast. No browser capture,
 Project code: [GPL-3.0-or-later](LICENSE). Third-party components retain their own licenses. See [licensing and distribution](docs/licensing.md) and [runtime notices](third-party/README.md).
 
 Built on [OBS Studio](https://github.com/obsproject/obs-studio) and [yt-dlp](https://github.com/yt-dlp/yt-dlp), with [Deno](https://github.com/denoland/deno) for JavaScript execution.
+
+### Async Image (Streaming Media)
+
+Add **Async Image (Streaming Media)** for local PNG/JPEG/GIF and other image
+formats supported by libobs. File polling and decoding run on a joined worker;
+a new image replaces the displayed texture only after successful upload.
+Failed or missing replacements retain the last good image with bounded retry
+backoff. Clearing the path or enabling unload while hidden releases the
+texture. Animated GIFs advance on the video clock.
+
+A single source retains at most one pending request and one decoded candidate.
+The input file and retained decoded dimensions/memory are limited; the native
+decoder's temporary allocations and texture-upload time are not hard bounded.
+This is a separate source type, not a replacement for existing OBS sources.
+Thumbnail downloads also decode on a bounded worker instead of the dock's
+GUI thread.
+
+Linux verification: `ctest --test-dir build --output-on-failure` includes
+a real libobs graphics/pixel test when xvfb-run is available.
