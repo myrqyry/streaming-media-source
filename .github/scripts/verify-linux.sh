@@ -76,11 +76,18 @@ test -s "$binary"
 # or build outputs accidentally enter this preliminary module-only package.
 expected="$module/${module_dir}$module.so"
 if [[ "$module" == obs-streaming-media ]]; then
-  expected=$(printf '%s\n' "$expected" "$module/data/licenses/LICENSE" "$module/data/licenses/licensing.md" | LC_ALL=C sort)
-  cmp "$root/LICENSE" "$stage/$module/data/licenses/LICENSE"
-  cmp "$root/docs/licensing.md" "$stage/$module/data/licenses/licensing.md"
+  python3 - "$root/.github/scripts/verify-native.py" "$stage" "$version" <<'PYTHON'
+import importlib.util, pathlib, sys
+spec = importlib.util.spec_from_file_location("native", sys.argv[1])
+native = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(native)
+stage = pathlib.Path(sys.argv[2])
+native.verify_payload(stage, {stage / native.module_relative_path("linux-x86_64", sys.argv[3])},
+                      stage / native.MODULE / "data/licenses")
+PYTHON
+else
+  test "$(find "$stage" -mindepth 1 ! -type d -printf '%P\n' | LC_ALL=C sort)" = "$expected"
 fi
-test "$(find "$stage" -mindepth 1 ! -type d -printf '%P\n' | LC_ALL=C sort)" = "$expected"
 if readelf -d "$binary" | grep -E '(RPATH|RUNPATH)' ; then
   echo "Unexpected embedded runtime search path" >&2
   exit 1

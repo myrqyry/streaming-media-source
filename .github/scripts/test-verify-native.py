@@ -66,6 +66,48 @@ class NativeTests(unittest.TestCase):
             native.patch_obs_sdk(obs, "windows-x64", "32.2.0")
             self.assertEqual(source.read_bytes(), corrected)
 
+    def test_exact_notice_inventory_all_layouts(self):
+        import plistlib
+        from unittest.mock import patch
+        sources = {"LICENSE": "LICENSE", "licensing.md": "docs/licensing.md",
+                   "MINGCUTE-LICENSE.txt": "MINGCUTE-LICENSE.txt",
+                   "MINGCUTE-NOTICE.md": "MINGCUTE-NOTICE.md"}
+        for target in ("linux-x86_64", "windows-x64", "macos-arm64", "macos-x86_64"):
+            for version in ("32.2.0", "33.0.3"):
+                with self.subTest(target=target, version=version), tempfile.TemporaryDirectory() as tmp:
+                    stage = pathlib.Path(tmp)
+                    binary = stage / native.module_relative_path(target, version)
+                    binary.parent.mkdir(parents=True)
+                    binary.write_bytes(b"MZ" + bytes(58) + (64).to_bytes(4, "little") + b"PE\0\0\x64\x86")
+                    if target.startswith("macos"):
+                        notices = stage / "obs-streaming-media.plugin/Contents/Resources/licenses"
+                        plist = stage / "obs-streaming-media.plugin/Contents/Info.plist"
+                        plist.write_bytes(plistlib.dumps({"CFBundleExecutable":native.MODULE,"CFBundlePackageType":"BNDL"}))
+                    else:
+                        notices = stage / native.MODULE / "data/licenses"
+                    notices.mkdir(parents=True)
+                    for name, source in sources.items():
+                        (notices/name).write_bytes((native.ROOT/source).read_bytes())
+                    def verify():
+                        if target == "linux-x86_64":
+                            native.verify_payload(stage, {binary}, notices)
+                        else:
+                            with patch.object(native, "run"):
+                                self.assertEqual(native.verify_stage(stage, target, version), binary)
+                    verify()
+                    extra = notices/"extra.txt"
+                    extra.write_text("unexpected")
+                    with self.assertRaises(RuntimeError): verify()
+                    extra.unlink()
+                    path = notices/"MINGCUTE-LICENSE.txt"
+                    original = path.read_bytes()
+                    path.unlink()
+                    with self.assertRaises(RuntimeError): verify()
+                    path.write_bytes(b"altered")
+                    with self.assertRaises(RuntimeError): verify()
+                    path.write_bytes(original)
+                    verify()
+
     def test_version_specific_module_paths(self):
         for target, extension in (("windows-x64", "dll"), ("linux-x86_64", "so")):
             name = f"obs-streaming-media.{extension}"

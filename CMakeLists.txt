@@ -49,8 +49,8 @@ if(APPLE)
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PluginInfo.plist.in"
     INSTALL_RPATH "@executable_path/../Frameworks"
     INSTALL_RPATH_USE_LINK_PATH FALSE)
-  target_sources(obs-streaming-media PRIVATE LICENSE docs/licensing.md)
-  set_source_files_properties(LICENSE docs/licensing.md PROPERTIES
+  target_sources(obs-streaming-media PRIVATE LICENSE docs/licensing.md MINGCUTE-LICENSE.txt MINGCUTE-NOTICE.md)
+  set_source_files_properties(LICENSE docs/licensing.md MINGCUTE-LICENSE.txt MINGCUTE-NOTICE.md PROPERTIES
     MACOSX_PACKAGE_LOCATION Resources/licenses)
   install(TARGETS obs-streaming-media BUNDLE DESTINATION . LIBRARY DESTINATION .)
 else()
