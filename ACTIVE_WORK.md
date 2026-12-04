@@ -919,3 +919,29 @@ restoration, pause/stop. CLOCK_FAULT 5/5, PLAYBACK_HEALTH 6/6, exit 0.
 Evidence /tmp/sm-clock-fault.log (may include signed URLs).
 Startup stall recovery policy tested deterministically; live network
 outages and actual frozen decoder not qualified. No install or push.
+
+## 2026-12-03 — Hosted notice-payload regression
+
+Actual hosted run 46664104351 at 758661f: both Linux legs failed
+after successful build/test/install, both Windows legs explicitly
+rejected MINGCUTE-LICENSE.txt and MINGCUTE-NOTICE.md, all four macOS
+legs passed but CMake omitted those new resources from the bundles.
+Root cause: new icon attribution was installed on Linux/Windows
+without updating the exact package allowlist or macOS resource list.
+Shared one exact notice inventory/byte check across Linux and native
+verifiers, require regular nonsymlink files, add the two notice
+resources to macOS CMake bundles. No relaxation of unexpected-file
+rejection, no runtime change, no SDK pin change.
+RED layout regression for all eight target/version combinations;
+GREEN 9 native verifier tests including missing/altered/extra notice
+rejection, README tests and bash syntax. Actual full Linux verifier
+with explicit retained OBS32.2.0 SDK bytes and verified pinned
+websocket header: 12/12 CTests, five files, ELF dependency check,
+package checksum and extraction pass. The older SDK cache receipt
+is not currently valid (package DB drift); this is an explicit SDK
+test only. Native Windows/macOS execution remains pending; layout
+tests are synthetic and macOS architecture tools mocked. Actions
+enabled, recent jobs ran actual steps; current spending eligibility
+not independently established. No push, install or production
+workflow migration. Prepare one Linux OBS32 hosted pilot with new
+shared native profile before opting into a caller adapter.

@@ -155,14 +155,29 @@ def mac_arch_command(binary, target):
     return ("lipo", binary, "-verify_arch", arch)
 
 
+NOTICE_SOURCES = {"LICENSE": "LICENSE", "licensing.md": "docs/licensing.md",
+                  "MINGCUTE-LICENSE.txt": "MINGCUTE-LICENSE.txt",
+                  "MINGCUTE-NOTICE.md": "MINGCUTE-NOTICE.md"}
+
+
+def verify_payload(stage, required, notices):
+    expected = required | {notices / name for name in NOTICE_SOURCES}
+    actual = {p for p in stage.rglob("*") if not p.is_dir() or p.is_symlink()}
+    if actual != expected:
+        raise RuntimeError(f"Unexpected install payload: {actual ^ expected}")
+    if any(p.is_symlink() or not p.is_file() for p in expected):
+        raise RuntimeError("Expected regular package files")
+    for name, source in NOTICE_SOURCES.items():
+        path = notices / name
+        if path.read_bytes() != (ROOT / source).read_bytes():
+            raise RuntimeError(f"Missing or altered notice: {path}")
+
+
 def verify_stage(stage, target, version=DEFAULT_VERSION):
     if target == "windows-x64":
         binary = stage / module_relative_path(target, version)
         notices = stage / MODULE / "data/licenses"
-        expected = {binary, notices / "LICENSE", notices / "licensing.md"}
-        actual = {p for p in stage.rglob("*") if p.is_file()}
-        if actual != expected:
-            raise RuntimeError(f"Unexpected Windows install payload: {actual ^ expected}")
+        verify_payload(stage, {binary}, notices)
         # PE machine 0x8664 is AMD64.
         with binary.open("rb") as f:
             if f.read(2) != b"MZ":
@@ -181,16 +196,9 @@ def verify_stage(stage, target, version=DEFAULT_VERSION):
             info = plistlib.load(f)
         if info.get("CFBundleExecutable") != MODULE or info.get("CFBundlePackageType") != "BNDL":
             raise RuntimeError("Invalid OBS plugin bundle metadata")
-        expected = {binary, plist, notices / "LICENSE", notices / "licensing.md"}
-        actual = {p for p in stage.rglob("*") if p.is_file()}
-        if actual != expected:
-            raise RuntimeError(f"Unexpected macOS install payload: {actual ^ expected}")
+        verify_payload(stage, {binary, plist}, notices)
         run(*mac_arch_command(binary, target))
         run("otool", "-L", binary)
-    for path, source in [(notices / "LICENSE", ROOT / "LICENSE"),
-                         (notices / "licensing.md", ROOT / "docs/licensing.md")]:
-        if path.read_bytes() != source.read_bytes():
-            raise RuntimeError(f"Missing or altered notice: {path}")
     return binary
 
 
