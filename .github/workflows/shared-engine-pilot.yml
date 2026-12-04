@@ -1,0 +1,26 @@
+name: Isolated OBS32 shared-engine pilot
+on:
+  push:
+    branches: [ci/shared-engine-pilot]
+permissions:
+  contents: read
+concurrency:
+  group: streaming-shared-engine-pilot
+  cancel-in-progress: true
+jobs:
+  qualify:
+    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@82f5fd2fd93769d415d9450017ffea1ada2a7486
+    with:
+      module: obs-streaming-media
+      package-name: streaming-media-source
+      minimum-tests: 10
+      profile: linux-obs32
+      driver: caller
+      engine-revision: 82f5fd2fd93769d415d9450017ffea1ada2a7486
+      required-engine-capabilities: catalog-v1,inspect-module-v1,archive-audit-v1
+      upload-artifacts: true
+      retry-safe-engine-artifacts: true
+      retry-safe-artifacts: true
+      collect-qualification: true
+      linux-sdk-cache: false
+      linux-engine-cache: false
