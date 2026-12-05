@@ -24,11 +24,13 @@ jobs:
       engine-revision: d7d358f6f1adc0928e00ccf5b3e1f88728d0ad9e
       minimum-tests: 12
       native-minimum-tests: 11
+      required-engine-capabilities: catalog-v1,inspect-module-v1,archive-audit-v1
       retry-safe-engine-artifacts: true
       retry-safe-artifacts: true
       required-paths: |
         .github/scripts/ci-native.py
         .github/scripts/test-native-caller.py
+        .github/scripts/test-ci-adapter.py
         LICENSE
         docs/licensing.md
         MINGCUTE-LICENSE.txt

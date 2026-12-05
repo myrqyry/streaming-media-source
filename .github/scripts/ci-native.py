@@ -29,7 +29,12 @@ def configure(root, work, target, version):
 
 
 def stage(root, installed, payload, target, version):
-    assets = {"licenses/" + name: (root / source).read_bytes() for name, source in NOTICE_SOURCES.items()}
+    assets = {}
+    for name, source in NOTICE_SOURCES.items():
+        path = root / source
+        if not path.is_file():
+            raise ValueError(f"Source notice missing from repository: {path}")
+        assets["licenses/" + name] = path.read_bytes()
     return caller.stage_standard_install(installed, payload, MODULE, target, version, None, assets=assets)
 
 

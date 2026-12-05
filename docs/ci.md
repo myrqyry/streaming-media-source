@@ -20,6 +20,8 @@ Native hosts set `OBS_CI_NATIVE_MINIMUM_TESTS=11`.
 
 ---
 
+The two branch-only pilot workflows are superseded by this full matrix. Their original revisions and run evidence remain in Git history. The fail-closed adapter checks and exact notice, directory symlink, and source-notice regressions are retained in the shared caller tests.
+
 Historical qualification record follows. References to the retired
 caller-specific SDK/verifier scripts below describe the old implementation,
 not current reproduction commands.

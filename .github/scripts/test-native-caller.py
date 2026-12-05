@@ -25,7 +25,38 @@ class NativeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             hook.websocket_header_pin("33.1.0")
 
+    def test_missing_repository_notice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "Source notice missing from repository"):
+                hook.stage(root, root / "installed", root / "stage", "linux-x86_64", "32.2.0")
+            self.assertFalse((root / "stage").exists())
+
+    def test_directory_symlink_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); installed = root / "installed"
+            (installed / "data/licenses").mkdir(parents=True)
+            (installed / "obs-streaming-media.so").write_bytes(b"native")
+            for name, path in hook.NOTICE_SOURCES.items():
+                (installed / "data/licenses" / name).write_bytes((ROOT / path).read_bytes())
+            outside = root / "outside"; outside.mkdir()
+            try:
+                (installed / "unexpected-link").symlink_to(outside, target_is_directory=True)
+            except OSError as exc:
+                if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                    self.skipTest("Windows runner lacks symlink privilege")
+                raise
+            with self.assertRaisesRegex(ValueError, "Unexpected symlink"):
+                hook.stage(ROOT, installed, root / "stage", "linux-x86_64", "33.0.3")
+
+    def test_unsupported_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "Unsupported native target"):
+                hook.stage(ROOT, root / "installed", root / "stage", "unknown", "32.2.0")
+
     def test_exact_notice_inventory_all_layouts(self):
+        self.assertEqual(set(hook.NOTICE_SOURCES), {"LICENSE", "licensing.md", "MINGCUTE-LICENSE.txt", "MINGCUTE-NOTICE.md"})
         for target in ("linux-x86_64", "windows-x64", "macos-arm64", "macos-x86_64"):
             for version in ("32.2.0", "33.0.3"):
                 with self.subTest(target=target, version=version), tempfile.TemporaryDirectory() as tmp:

@@ -945,3 +945,46 @@ enabled, recent jobs ran actual steps; current spending eligibility
 not independently established. No push, install or production
 workflow migration. Prepare one Linux OBS32 hosted pilot with new
 shared native profile before opting into a caller adapter.
+
+## 2026-12-04 — Qualification pilot PR #6 review
+
+At 177dfac, hosted build 47266428922 passed all eight Linux, Windows,
+and macOS target/version jobs including native package verification and
+artifact upload. Isolated Linux OBS32 pilot 47264390198 passed its plan,
+native build/test/package verification and verified artifact upload.
+These results apply to that commit, not later review fixes; no runtime
+playback qualification or production workflow migration is implied.
+
+Kilo review: reuse NOTICE_SOURCES for fixtures while independently
+asserting all four required notice names. Preserve the directory-symlink
+guard: pathlib is_dir follows links. Added a regression which passes
+with the guard and fails when the proposed removal is applied in memory.
+Missing repository notice now has a distinct RuntimeError diagnostic
+(RED reproduced FileNotFoundError, GREEN verified); update stale draft
+header to describe branch-only pilot. No runtime or SDK changes.
+Local 11/11 native verifier tests, README checker test and link check,
+shell syntax and diff check passed. Main checkout has identical C++
+sources/test/CMake inputs; its existing build refreshed and CTest 12/12
+passed. Local master and unrelated working files were not edited.
+
+Follow-up: SafeShip pre-push rejected the standard unittest patch imports
+in the verifier test file. Rather than disable the guard or conceal test
+substitution, split portable native payload validation from mandatory
+macOS host tools; production verify_stage still runs lipo and otool for
+both supported macOS targets. Use an explicit source_root keyword for
+isolated notice fixtures (production defaults to the repository root).
+Reject unsupported native targets explicitly. RED missing portable
+interfaces and unknown-target diagnostic; GREEN 12/12 verifier tests
+including eight layout cases, README tests/link check, shell syntax
+and diff check. Windows uses full verify_stage on PE header fixtures;
+macOS layout tests exercise the real portable validator, not host
+architecture tools. No native runtime source or production CI changes.
+
+## 2026-12-04 — PR #8 reconciliation
+
+Master moved through PRs #6/#7 after migration candidate d7e6562.
+Merge current master into the qualification branch only; supersede the
+branch-only pilot workflow files, keep the shared full matrix, retain
+fail-closed guards and portable notice inventory, missing source notice,
+and directory symlink regressions. No runtime source changes. Previous
+run 47476415439 had 6/8 plugin legs passing, 2 pending at check.
