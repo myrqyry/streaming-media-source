@@ -1,5 +1,5 @@
-# Reviewed local draft. Copy to the caller's .github/workflows/ only on
-# a disposable branch after publication is authorized. Do not open a PR.
+# Authorized qualification pilot; runs only on the disposable pilot branch.
+# This is not a migration of the production build workflow.
 name: Isolated OBS32 qualification pilot
 on:
   push:

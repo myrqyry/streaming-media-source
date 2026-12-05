@@ -945,3 +945,24 @@ enabled, recent jobs ran actual steps; current spending eligibility
 not independently established. No push, install or production
 workflow migration. Prepare one Linux OBS32 hosted pilot with new
 shared native profile before opting into a caller adapter.
+
+## 2026-12-04 — Qualification pilot PR #6 review
+
+At 177dfac, hosted build 47266428922 passed all eight Linux, Windows,
+and macOS target/version jobs including native package verification and
+artifact upload. Isolated Linux OBS32 pilot 47264390198 passed its plan,
+native build/test/package verification and verified artifact upload.
+These results apply to that commit, not later review fixes; no runtime
+playback qualification or production workflow migration is implied.
+
+Kilo review: reuse NOTICE_SOURCES for fixtures while independently
+asserting all four required notice names. Preserve the directory-symlink
+guard: pathlib is_dir follows links. Added a regression which passes
+with the guard and fails when the proposed removal is applied in memory.
+Missing repository notice now has a distinct RuntimeError diagnostic
+(RED reproduced FileNotFoundError, GREEN verified); update stale draft
+header to describe branch-only pilot. No runtime or SDK changes.
+Local 11/11 native verifier tests, README checker test and link check,
+shell syntax and diff check passed. Main checkout has identical C++
+sources/test/CMake inputs; its existing build refreshed and CTest 12/12
+passed. Local master and unrelated working files were not edited.
