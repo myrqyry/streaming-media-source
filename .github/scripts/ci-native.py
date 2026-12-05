@@ -7,6 +7,7 @@ import native_sdk as sdk
 import native_ctest
 
 MODULE = "obs-streaming-media"
+# Consumed by shared native_caller.py on Windows/macOS; Linux uses 60s.
 NATIVE_TEST_TIMEOUT = 90
 WEBSOCKET_REVISIONS = {"32.2.0": "1ef34bf48110c2a18184e50e41cd0b1a855e2147",
                        "33.0.3": "e28f84975984340e84fc4879cfc05741cc0afde1"}
@@ -38,14 +39,21 @@ def stage(root, installed, payload, target, version):
     return caller.stage_standard_install(installed, payload, MODULE, target, version, None, assets=assets)
 
 
+def verify_linux_receipt(observed):
+    passed = observed.get("passed") if isinstance(observed, dict) else None
+    if not isinstance(passed, list) or any(not isinstance(name, str) for name in passed):
+        raise ValueError("Invalid shared CTest receipt: expected passed test names")
+    if "async-image-source-test" not in passed:
+        raise ValueError("Missing Linux async image runtime test")
+
+
 def linux_test(root, work, build, binary, prefix, env, minimum, config):
     sdk.run("xvfb-run", "-a", sys.executable, Path(native_ctest.__file__), "run", "--build", build,
             "--output", work / "ctest-evidence", "--config", config, "--minimum-tests", minimum,
             "--test-timeout", 60, env=env)
     import json
     observed = json.loads((work / "ctest-evidence/CTEST.json").read_text())
-    if "async-image-source-test" not in observed["passed"]:
-        raise ValueError("Missing Linux async image runtime test")
+    verify_linux_receipt(observed)
     dynamic = subprocess.check_output(["readelf", "-d", str(binary)], text=True, env=env)
     if "(RPATH)" in dynamic or "(RUNPATH)" in dynamic:
         raise ValueError("Unexpected embedded runtime search path")

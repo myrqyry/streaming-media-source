@@ -25,6 +25,12 @@ class NativeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             hook.websocket_header_pin("33.1.0")
 
+    def test_linux_receipt_requires_actual_async_image_test(self):
+        hook.verify_linux_receipt({"passed": ["async-image-source-test"]})
+        for result in ({}, {"passed": None}, {"passed": "async-image-source-test"}, {"passed": ["other"]}, [], {"passed": ["async-image-source-test", 7]}):
+            with self.subTest(result=result), self.assertRaises(ValueError):
+                hook.verify_linux_receipt(result)
+
     def test_missing_repository_notice(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
