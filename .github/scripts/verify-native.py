@@ -160,8 +160,9 @@ NOTICE_SOURCES = {"LICENSE": "LICENSE", "licensing.md": "docs/licensing.md",
                   "MINGCUTE-NOTICE.md": "MINGCUTE-NOTICE.md"}
 
 
-def verify_payload(stage, required, notices):
+def verify_payload(stage, required, notices, *, source_root=ROOT):
     expected = required | {notices / name for name in NOTICE_SOURCES}
+    # is_dir() follows symlinks; include directory links in the inventory.
     actual = {p for p in stage.rglob("*") if not p.is_dir() or p.is_symlink()}
     if actual != expected:
         raise RuntimeError(f"Unexpected install payload: {actual ^ expected}")
@@ -169,11 +170,17 @@ def verify_payload(stage, required, notices):
         raise RuntimeError("Expected regular package files")
     for name, source in NOTICE_SOURCES.items():
         path = notices / name
-        if path.read_bytes() != (ROOT / source).read_bytes():
+        source_path = source_root / source
+        if not source_path.is_file():
+            raise RuntimeError(f"Source notice missing from repository: {source_path}")
+        if path.read_bytes() != source_path.read_bytes():
             raise RuntimeError(f"Missing or altered notice: {path}")
 
 
-def verify_stage(stage, target, version=DEFAULT_VERSION):
+def verify_stage_payload(stage, target, version=DEFAULT_VERSION):
+    """Verify staged layout, notices and portable module metadata."""
+    if target not in ("windows-x64", "macos-arm64", "macos-x86_64"):
+        raise ValueError(f"Unsupported native target: {target}")
     if target == "windows-x64":
         binary = stage / module_relative_path(target, version)
         notices = stage / MODULE / "data/licenses"
@@ -197,6 +204,12 @@ def verify_stage(stage, target, version=DEFAULT_VERSION):
         if info.get("CFBundleExecutable") != MODULE or info.get("CFBundlePackageType") != "BNDL":
             raise RuntimeError("Invalid OBS plugin bundle metadata")
         verify_payload(stage, {binary, plist}, notices)
+    return binary
+
+
+def verify_stage(stage, target, version=DEFAULT_VERSION):
+    binary = verify_stage_payload(stage, target, version)
+    if target.startswith("macos-"):
         run(*mac_arch_command(binary, target))
         run("otool", "-L", binary)
     return binary

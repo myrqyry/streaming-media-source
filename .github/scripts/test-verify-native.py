@@ -68,10 +68,11 @@ class NativeTests(unittest.TestCase):
 
     def test_exact_notice_inventory_all_layouts(self):
         import plistlib
-        from unittest.mock import patch
-        sources = {"LICENSE": "LICENSE", "licensing.md": "docs/licensing.md",
-                   "MINGCUTE-LICENSE.txt": "MINGCUTE-LICENSE.txt",
-                   "MINGCUTE-NOTICE.md": "MINGCUTE-NOTICE.md"}
+        # Keep the required names independent of the production inventory.
+        self.assertEqual(set(native.NOTICE_SOURCES), {
+            "LICENSE", "licensing.md", "MINGCUTE-LICENSE.txt", "MINGCUTE-NOTICE.md",
+        })
+        sources = native.NOTICE_SOURCES
         for target in ("linux-x86_64", "windows-x64", "macos-arm64", "macos-x86_64"):
             for version in ("32.2.0", "33.0.3"):
                 with self.subTest(target=target, version=version), tempfile.TemporaryDirectory() as tmp:
@@ -91,9 +92,10 @@ class NativeTests(unittest.TestCase):
                     def verify():
                         if target == "linux-x86_64":
                             native.verify_payload(stage, {binary}, notices)
+                        elif target == "windows-x64":
+                            self.assertEqual(native.verify_stage(stage, target, version), binary)
                         else:
-                            with patch.object(native, "run"):
-                                self.assertEqual(native.verify_stage(stage, target, version), binary)
+                            self.assertEqual(native.verify_stage_payload(stage, target, version), binary)
                     verify()
                     extra = notices/"extra.txt"
                     extra.write_text("unexpected")
@@ -107,6 +109,42 @@ class NativeTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError): verify()
                     path.write_bytes(original)
                     verify()
+
+    def test_missing_repository_notice_has_distinct_diagnostic(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp) / "repo"
+            stage = pathlib.Path(tmp) / "stage"
+            notices = stage / "licenses"
+            notices.mkdir(parents=True)
+            for name, source in native.NOTICE_SOURCES.items():
+                original = root / source
+                original.parent.mkdir(parents=True, exist_ok=True)
+                original.write_bytes(b"notice")
+                (notices / name).write_bytes(b"notice")
+            native.verify_payload(stage, set(), notices, source_root=root)
+            missing = root / native.NOTICE_SOURCES["MINGCUTE-LICENSE.txt"]
+            missing.unlink()
+            with self.assertRaisesRegex(RuntimeError, "Source notice missing from repository"):
+                native.verify_payload(stage, set(), notices, source_root=root)
+
+    def test_unexpected_directory_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stage = pathlib.Path(tmp) / "stage"
+            notices = stage / "licenses"
+            notices.mkdir(parents=True)
+            for name, source in native.NOTICE_SOURCES.items():
+                (notices / name).write_bytes((native.ROOT / source).read_bytes())
+            native.verify_payload(stage, set(), notices)
+            outside = pathlib.Path(tmp) / "outside"
+            outside.mkdir()
+            (stage / "unexpected-link").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(RuntimeError, "Unexpected install payload"):
+                native.verify_payload(stage, set(), notices)
+
+    def test_native_stage_rejects_unsupported_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "Unsupported native target"):
+                native.verify_stage(pathlib.Path(tmp), "unknown")
 
     def test_version_specific_module_paths(self):
         for target, extension in (("windows-x64", "dll"), ("linux-x86_64", "so")):
