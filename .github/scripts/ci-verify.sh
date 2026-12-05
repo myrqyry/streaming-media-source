@@ -28,6 +28,13 @@ engine="${OBS_CI_ENGINE_ROOT:-}"
 [[ -n "$engine" && -d "$engine" ]] || fail 'Missing engine checkout'
 [[ "$(git -C "$engine" rev-parse HEAD)" == "$pin" ]] || fail 'Unexpected engine revision'
 export OBS_CI_SCRIPTS="$engine/scripts" PYTHONDONTWRITEBYTECODE=1
+# Preserve the actual calling shell for child-process contract tests. Windows
+# PATH may also expose WSL bash, which cannot run the Git Bash fixture paths.
+if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
+  export STREAMING_CI_BASH="$(cygpath -w "$BASH")"
+else
+  export STREAMING_CI_BASH="$BASH"
+fi
 python "$root/.github/scripts/test-ci-adapter.py"
 python "$root/.github/scripts/test-native-caller.py"
 python "$root/.github/scripts/test-readme-links.py"

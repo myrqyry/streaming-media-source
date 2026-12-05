@@ -1,6 +1,7 @@
 """Fail closed before SDK provisioning for unsupported pilot configurations."""
 import os
 import re
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,6 +10,20 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 PIN = re.search(r"^\s+engine-revision: ([0-9a-f]{40})$", (ROOT / ".github/workflows/ci.yml").read_text(), re.M).group(1)
 
+
+def shell_executable():
+    # Use the same Git Bash that launched the caller on Windows, not WSL bash.
+    explicit = os.environ.get("STREAMING_CI_BASH")
+    if explicit:
+        return explicit
+    if os.name == "nt":
+        git = shutil.which("git")
+        if git:
+            candidate = Path(git).resolve().parent.parent / "bin/bash.exe"
+            if candidate.is_file():
+                return str(candidate)
+        raise RuntimeError("Git Bash not found; supply STREAMING_CI_BASH")
+    return "bash"
 
 class Adapter(unittest.TestCase):
     def test_rejects_out_of_scope_inputs(self):
@@ -35,10 +50,10 @@ class Adapter(unittest.TestCase):
                 ({}, "Missing engine checkout"),
             ):
                 with self.subTest(override=override):
-                    proc = subprocess.run(["bash", str(ROOT/".github/scripts/ci-verify.sh")],
+                    proc = subprocess.run([shell_executable(), ".github/scripts/ci-verify.sh"], cwd=ROOT,
                                           env={**env,**override},capture_output=True,text=True)
                     self.assertNotEqual(proc.returncode,0)
-                    self.assertIn(message,proc.stderr)
+                    self.assertIn(message,proc.stderr, f"exit={proc.returncode} stdout={proc.stdout!r} stderr={proc.stderr!r}")
                     self.assertFalse((path/"plugin-ci").exists())
 
 
