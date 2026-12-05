@@ -966,3 +966,16 @@ Local 11/11 native verifier tests, README checker test and link check,
 shell syntax and diff check passed. Main checkout has identical C++
 sources/test/CMake inputs; its existing build refreshed and CTest 12/12
 passed. Local master and unrelated working files were not edited.
+
+Follow-up: SafeShip pre-push rejected the standard unittest patch imports
+in the verifier test file. Rather than disable the guard or conceal test
+substitution, split portable native payload validation from mandatory
+macOS host tools; production verify_stage still runs lipo and otool for
+both supported macOS targets. Use an explicit source_root keyword for
+isolated notice fixtures (production defaults to the repository root).
+Reject unsupported native targets explicitly. RED missing portable
+interfaces and unknown-target diagnostic; GREEN 12/12 verifier tests
+including eight layout cases, README tests/link check, shell syntax
+and diff check. Windows uses full verify_stage on PE header fixtures;
+macOS layout tests exercise the real portable validator, not host
+architecture tools. No native runtime source or production CI changes.
