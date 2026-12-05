@@ -1,0 +1,41 @@
+"""Streaming Media Source requirements; common infrastructure is in shared CI."""
+from pathlib import Path
+import subprocess
+import sys
+import native_caller as caller
+import native_sdk as sdk
+import native_ctest
+
+MODULE = "obs-streaming-media"
+NATIVE_TEST_TIMEOUT = 90
+WEBSOCKET_REVISIONS = {"32.2.0": "1ef34bf48110c2a18184e50e41cd0b1a855e2147",
+                       "33.0.3": "e28f84975984340e84fc4879cfc05741cc0afde1"}
+WEBSOCKET_SHA256 = "c29e8e38ee66c36db79cae86217ab0f270aad39f97e82090809d087c281b7948"
+NOTICE_SOURCES = {"LICENSE": "LICENSE", "licensing.md": "docs/licensing.md",
+                  "MINGCUTE-LICENSE.txt": "MINGCUTE-LICENSE.txt", "MINGCUTE-NOTICE.md": "MINGCUTE-NOTICE.md"}
+
+
+def configure(root, work, target, version):
+    sdk.sdk_pin(version)
+    header = work / "obs-websocket-api.h"
+    sdk.download(f"https://raw.githubusercontent.com/obsproject/obs-websocket/{WEBSOCKET_REVISIONS[version]}/lib/obs-websocket-api.h", header, WEBSOCKET_SHA256)
+    return [f"-DOBS_WEBSOCKET_INCLUDE_DIR={work.as_posix()}", "-DSTREAMING_MEDIA_RUNTIME_DIR=",
+            "-DSTREAMING_MEDIA_PACKAGE_LAYOUT=" + ("legacy" if version == "32.2.0" else "modern")]
+
+
+def stage(root, installed, payload, target, version):
+    assets = {"licenses/" + name: (root / source).read_bytes() for name, source in NOTICE_SOURCES.items()}
+    return caller.stage_standard_install(installed, payload, MODULE, target, version, None, assets=assets)
+
+
+def linux_test(root, work, build, binary, prefix, env, minimum, config):
+    sdk.run("xvfb-run", "-a", sys.executable, Path(native_ctest.__file__), "run", "--build", build,
+            "--output", work / "ctest-evidence", "--config", config, "--minimum-tests", minimum,
+            "--test-timeout", 60, env=env)
+    import json
+    observed = json.loads((work / "ctest-evidence/CTEST.json").read_text())
+    if "async-image-source-test" not in observed["passed"]:
+        raise ValueError("Missing Linux async image runtime test")
+    dynamic = subprocess.check_output(["readelf", "-d", str(binary)], text=True, env=env)
+    if "(RPATH)" in dynamic or "(RUNPATH)" in dynamic:
+        raise ValueError("Unexpected embedded runtime search path")
