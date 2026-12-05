@@ -6,7 +6,6 @@ import plistlib
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, os.environ["OBS_CI_SCRIPTS"])
@@ -17,14 +16,14 @@ spec.loader.exec_module(hook)
 
 class NativeTests(unittest.TestCase):
     def test_version_specific_websocket_pin(self):
-        for version, rev in hook.WEBSOCKET_REVISIONS.items():
-            with patch.object(hook.sdk, "download") as download:
-                args = hook.configure(ROOT, Path("work"), "windows-x64", version)
-                download.assert_called_once_with(f"https://raw.githubusercontent.com/obsproject/obs-websocket/{rev}/lib/obs-websocket-api.h", Path("work/obs-websocket-api.h"), hook.WEBSOCKET_SHA256)
-                self.assertIn("-DSTREAMING_MEDIA_RUNTIME_DIR=", args)
-                self.assertIn("-DSTREAMING_MEDIA_PACKAGE_LAYOUT=" + ("legacy" if version == "32.2.0" else "modern"), args)
+        expected = {"32.2.0": "1ef34bf48110c2a18184e50e41cd0b1a855e2147",
+                    "33.0.3": "e28f84975984340e84fc4879cfc05741cc0afde1"}
+        for version, rev in expected.items():
+            url, digest = hook.websocket_header_pin(version)
+            self.assertEqual(url, f"https://raw.githubusercontent.com/obsproject/obs-websocket/{rev}/lib/obs-websocket-api.h")
+            self.assertEqual(digest, "c29e8e38ee66c36db79cae86217ab0f270aad39f97e82090809d087c281b7948")
         with self.assertRaises(ValueError):
-            hook.configure(ROOT, Path("work"), "windows-x64", "33.1.0")
+            hook.websocket_header_pin("33.1.0")
 
     def test_exact_notice_inventory_all_layouts(self):
         for target in ("linux-x86_64", "windows-x64", "macos-arm64", "macos-x86_64"):

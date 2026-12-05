@@ -15,10 +15,15 @@ NOTICE_SOURCES = {"LICENSE": "LICENSE", "licensing.md": "docs/licensing.md",
                   "MINGCUTE-LICENSE.txt": "MINGCUTE-LICENSE.txt", "MINGCUTE-NOTICE.md": "MINGCUTE-NOTICE.md"}
 
 
-def configure(root, work, target, version):
+def websocket_header_pin(version):
     sdk.sdk_pin(version)
+    return (f"https://raw.githubusercontent.com/obsproject/obs-websocket/{WEBSOCKET_REVISIONS[version]}/lib/obs-websocket-api.h", WEBSOCKET_SHA256)
+
+
+def configure(root, work, target, version):
+    url, digest = websocket_header_pin(version)
     header = work / "obs-websocket-api.h"
-    sdk.download(f"https://raw.githubusercontent.com/obsproject/obs-websocket/{WEBSOCKET_REVISIONS[version]}/lib/obs-websocket-api.h", header, WEBSOCKET_SHA256)
+    sdk.download(url, header, digest)
     return [f"-DOBS_WEBSOCKET_INCLUDE_DIR={work.as_posix()}", "-DSTREAMING_MEDIA_RUNTIME_DIR=",
             "-DSTREAMING_MEDIA_PACKAGE_LAYOUT=" + ("legacy" if version == "32.2.0" else "modern")]
 
