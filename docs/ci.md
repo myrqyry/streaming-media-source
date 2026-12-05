@@ -1,3 +1,31 @@
+# Shared CI qualification candidate
+
+The OBS32/33 eight-target matrix now pins shared engine `d7d358f`. It owns
+SDK acquisition, native build, named CTests, architecture checks, staging
+and archive readback. Streaming Media Source owns its exact WebSocket
+header pins, four required license notices and Linux image-runtime test.
+Linux uses Release and 12 required tests; native uses RelWithDebInfo and
+11 required tests, with the original 60/90-second per-test timeouts.
+No bundled yt-dlp/Deno executables or automatic releases. Existing
+Linux-only live playback harness remains separate. This candidate requires
+hosted qualification.
+
+Local qualification from this checkout: build the pinned shared engine
+and use a fresh runner directory with `OBS_CI_ENGINE_ROOT`, `ENGINE_REVISION`,
+`MODULE=obs-streaming-media`, `PUBLIC_NAME=streaming-media-source`, `TARGET`,
+`OBS_VERSION`, `ARCHIVE` and `MINIMUM_TESTS` set to the matrix values; invoke
+`bash .github/scripts/ci-verify.sh`. `OBS_CI_LOCAL_SDK` is an explicit local
+Linux-only override; use the actual pinned SDK, never relabel another SDK.
+Native hosts set `OBS_CI_NATIVE_MINIMUM_TESTS=11`.
+
+---
+
+The two branch-only pilot workflows are superseded by this full matrix. Their original revisions and run evidence remain in Git history. The fail-closed adapter checks and exact notice, directory symlink, and source-notice regressions are retained in the shared caller tests.
+
+Historical qualification record follows. References to the retired
+caller-specific SDK/verifier scripts below describe the old implementation,
+not current reproduction commands.
+
 # CI and package verification
 
 The initial Linux CI pilot adapts the pinned OBS SDK build from Framerot
