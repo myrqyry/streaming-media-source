@@ -33,6 +33,19 @@ xvfb-run -a timeout 200 build/obs-youtube-smoke \
   'https://www.youtube.com/watch?v=aqz-KE-bpKQ'
 ```
 
+To exercise the real loaded module and dock source-creation actions
+without a network request, use a disposable libobs scene:
+
+```sh
+SMOKE_DOCK_CREATE=1 xvfb-run -a timeout 45 build/obs-youtube-smoke \
+  "$PWD/build/obs-streaming-media.so" ''
+```
+
+This checks both real source types, empty URLs, registered status
+procedures and immediate UUID selection. The scene provider is injected
+because this harness has no OBS frontend window; it does not qualify
+Studio Mode routing in a real OBS GUI.
+
 For restart-position testing, use the same executable and a private
 temporary directory. Set `SMOKE_RESTART_FILE` to a path in that directory,
 and run separate processes with `SMOKE_RESTART_MODE=record`, `restore`,

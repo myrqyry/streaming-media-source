@@ -6,6 +6,15 @@
 
 Open **Docks → Streaming Media**. Choose an existing Streaming Media or Streaming Audio source
 by name; the picker follows its stable UUID, not the current scene item name.
+If you do not have a source yet, choose **Add source → Streaming Media**
+or **Streaming Audio** in the dock. This creates an empty source with
+a unique name in the current scene (the preview scene in Studio Mode),
+selects it immediately, and focuses the URL field. The picker also discovers
+sources added through OBS. While streaming or recording, adding a source
+requires confirmation; if the destination changes during confirmation,
+the action is refused. Dock-created sources currently have no native
+undo entry: remove the source through OBS Sources if needed. Creating a
+source does not start playback.
 Paste a media link and select Play or Queue. The current thumbnail, title,
 actual decoded resolution, state, timeline and transport controls are shown
 without a browser. The queue is stored per source in the scene collection.

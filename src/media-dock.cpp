@@ -30,6 +30,7 @@
 #include <QListWidget>
 #include <QLocale>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -588,6 +589,79 @@ class MediaDock : public QWidget {
   QElapsedTimer previewWait;
   bool themeRefreshPending = false, themeReady = false;
   QComboBox *sources;
+  QLabel *sourceAddStatus = nullptr;
+  std::function<obs_source_t *()> editingScene;
+  std::function<bool()> outputActive;
+  bool addingSource = false;
+  void sourceNotice(const QString &message) {
+    sourceAddStatus->setText(message);
+    sourceAddStatus->setVisible(!message.isEmpty());
+  }
+  void addSource(bool audio) {
+    if (shuttingDown || addingSource)
+      return;
+    Ref target(editingScene(), obs_source_release);
+    if (!target || obs_source_removed(target.get()) ||
+        !obs_scene_from_source(target.get())) {
+      sourceNotice("Select or create an OBS scene first.");
+      return;
+    }
+    const auto type = audio ? "streaming_media_audio" : "streaming_media_youtube";
+    const QString base = audio ? "Streaming Audio" : "Streaming Media";
+    const QString targetId = QString::fromUtf8(obs_source_get_uuid(target.get()));
+    if (outputActive()) {
+      addingSource = true;
+      QPointer<MediaDock> self(this);
+      QMessageBox box(QMessageBox::Question, "Add source while live",
+                      QString("Add %1 to the selected scene? OBS is streaming or recording. "
+                              "This changes the scene and cannot be undone from this dock.")
+                          .arg(base),
+                      QMessageBox::Yes | QMessageBox::No);
+      box.setDefaultButton(QMessageBox::No);
+      box.setTextFormat(Qt::PlainText);
+      const auto result = box.exec();
+      if (!self)
+        return;
+      addingSource = false;
+      if (result != QMessageBox::Yes || shuttingDown)
+        return;
+      Ref current(editingScene(), obs_source_release);
+      if (!current || obs_source_removed(current.get()) ||
+          QString::fromUtf8(obs_source_get_uuid(current.get())) != targetId) {
+        sourceNotice("The selected scene changed. Choose Add source again.");
+        return;
+      }
+    }
+    auto *scene = obs_scene_from_source(target.get());
+    if (!scene || obs_source_removed(target.get())) {
+      sourceNotice("The selected scene is no longer available.");
+      return;
+    }
+    QString name = base;
+    for (int i = 2; ; ++i) {
+      Ref existing(obs_get_source_by_name(qPrintable(name)), obs_source_release);
+      if (!existing)
+        break;
+      name = base + " " + QString::number(i);
+    }
+    Ref created(obs_source_create(type, qPrintable(name), nullptr, nullptr),
+                obs_source_release);
+    if (!created || !obs_scene_add(scene, created.get())) {
+      sourceNotice("Could not create the source in the selected scene.");
+      return;
+    }
+    const auto id = QString::fromUtf8(obs_source_get_uuid(created.get()));
+    refreshSources();
+    const auto index = sources->findData(id);
+    if (index >= 0) {
+      QSignalBlocker block(sources);
+      sources->setCurrentIndex(index);
+    }
+    sourceNotice({});
+    refresh();
+    if (url->isEnabled())
+      url->setFocus();
+  }
   QLineEdit *url;
   QLabel *thumbnail, *title, *status, *mediaAuthor, *time, *count,
       *queueDuration;
@@ -820,6 +894,8 @@ class MediaDock : public QWidget {
     int idx = sources->findData(old);
     if (idx >= 0)
       sources->setCurrentIndex(idx);
+    else if (!list.isEmpty())
+      sources->setCurrentIndex(0);
   }
   void preview(const QString &id, const QString &imageUrl = {},
                bool preferFrame = false) {
@@ -1187,7 +1263,7 @@ class MediaDock : public QWidget {
       }
     }
     pollImportReceipt();
-    if (refreshCount++ % 4 == 0)
+    if (refreshCount++ % 4 == 0 || sources->count() == 0)
       refreshSources();
     auto s = selected();
     auto id = sources->currentData().toString();
@@ -1211,10 +1287,10 @@ class MediaDock : public QWidget {
     load->setEnabled(present && !importProcess && importReceipt.isEmpty());
     append->setEnabled(present && !importProcess && importReceipt.isEmpty());
     if (!present) {
-      title->setText("Add a Streaming Media source");
+      title->setText("Add a media source");
       mediaAuthor->clear();
       mediaAuthor->hide();
-      status->setText("Choose Sources → + → Streaming Media");
+      status->setText("Use Add source above, or add one in OBS Sources.");
       setQueue("[]");
       preview({});
       duration = 0;
@@ -1377,8 +1453,18 @@ class MediaDock : public QWidget {
   }
 
 public:
-  MediaDock(const QString &bundle, const QString &managed)
-      : runtimeBundle(bundle), runtimeManaged(managed) {
+  MediaDock(const QString &bundle, const QString &managed,
+            std::function<obs_source_t *()> scene,
+            std::function<bool()> active)
+      : runtimeBundle(bundle), runtimeManaged(managed),
+        editingScene(scene ? std::move(scene) : [] {
+          return obs_frontend_preview_program_mode_active()
+                     ? obs_frontend_get_current_preview_scene()
+                     : obs_frontend_get_current_scene();
+        }),
+        outputActive(active ? std::move(active) : [] {
+          return obs_frontend_streaming_active() || obs_frontend_recording_active();
+        }) {
     setObjectName("streaming-media-controls");
     auto layout = new QVBoxLayout(this);
     mainLayout = layout;
@@ -1387,7 +1473,31 @@ public:
     sources = new QComboBox(this);
     sources->setObjectName("media-source-picker");
     sources->setToolTip("Streaming Media source to control");
-    layout->addWidget(sources);
+    auto sourceRow = new QHBoxLayout;
+    sources->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    sources->setPlaceholderText("Select media source");
+    sourceRow->addWidget(sources, 1);
+    auto add = new QPushButton("Add source", this);
+    add->setObjectName("media-add-source");
+    add->setToolTip("Add an empty source to the current scene (preview in Studio Mode). "
+                    "Remove it from OBS Sources if needed; this action has no dock undo.");
+    auto addMenu = new QMenu(add);
+    auto video = addMenu->addAction("Streaming Media");
+    video->setObjectName("media-add-video-source");
+    auto audio = addMenu->addAction("Streaming Audio");
+    audio->setObjectName("media-add-audio-source");
+    connect(video, &QAction::triggered, this, [this] { addSource(false); });
+    connect(audio, &QAction::triggered, this, [this] { addSource(true); });
+    add->setMenu(addMenu);
+    sourceRow->addWidget(add);
+    layout->addLayout(sourceRow);
+    sourceAddStatus = new QLabel(this);
+    sourceAddStatus->setObjectName("media-source-add-status");
+    sourceAddStatus->setTextFormat(Qt::PlainText);
+    sourceAddStatus->setWordWrap(true);
+    sourceAddStatus->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    sourceAddStatus->hide();
+    layout->addWidget(sourceAddStatus);
     auto input = new QHBoxLayout;
     url = new QLineEdit(this);
     url->setObjectName("media-url");
@@ -1635,7 +1745,7 @@ public:
     setupReview->addWidget(setupRefresh);
     setupReview->addWidget(engineSetupDone);
     setupLayout->addLayout(setupReview);
-    layout->insertWidget(1, engineSetupPanel);
+    layout->insertWidget(2, engineSetupPanel);
     refreshEngine();
     network = new QNetworkAccessManager(this);
     timer = new QTimer(this);
@@ -1772,8 +1882,11 @@ void frontendEvent(enum obs_frontend_event event, void *) {
   }
 }
 } // namespace
-QWidget *createMediaDockWidget(const QString &bundle, const QString &managed) {
-  return new MediaDock(bundle, managed);
+QWidget *createMediaDockWidget(const QString &bundle, const QString &managed,
+                               std::function<obs_source_t *()> editingScene,
+                               std::function<bool()> outputActive) {
+  return new MediaDock(bundle, managed, std::move(editingScene),
+                       std::move(outputActive));
 }
 void registerMediaDock(const QString &bundle, const QString &managed) {
   if (!qobject_cast<QApplication *>(QCoreApplication::instance()) ||

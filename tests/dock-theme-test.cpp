@@ -11,6 +11,9 @@
 #include <QFile>
 #include <QDir>
 #include <QPushButton>
+#include <QComboBox>
+#include <QMessageBox>
+#include <QAbstractButton>
 #include <QFont>
 #include <QImage>
 #include <QLabel>
@@ -258,6 +261,71 @@ int main(int argc, char **argv) {
     f.state = pause ? OBS_MEDIA_STATE_PAUSED : OBS_MEDIA_STATE_PLAYING;
   };
   obs_register_source(&info);
+  info.id = "streaming_media_audio";
+  obs_register_source(&info);
+  auto *scene = obs_scene_create("Dock creation scene");
+  auto *otherScene = obs_scene_create("Unrelated scene");
+  check(scene && otherScene, "create isolated scenes");
+  obs_source_t *target = nullptr;
+  bool liveOutput = false;
+  dock.reset(createMediaDockWidget({}, {}, [&] {
+    return obs_source_get_ref(target);
+  }, [&] { return liveOutput; }));
+  dock->show();
+  settle();
+  auto *addMedia = dock->findChild<QAction *>("media-add-video-source");
+  auto *addAudio = dock->findChild<QAction *>("media-add-audio-source");
+  auto *picker = dock->findChild<QComboBox *>("media-source-picker");
+  auto *notice = dock->findChild<QLabel *>("media-source-add-status");
+  check(addMedia && addAudio && picker && notice, "direct creation controls");
+  addMedia->trigger();
+  check(picker->count() == 0 && notice->text().contains("scene", Qt::CaseInsensitive),
+        "missing scene refuses creation with actionable notice");
+  target = obs_scene_get_source(scene);
+  addMedia->trigger();
+  check(picker->count() == 1 && picker->currentText() == "Streaming Media",
+        "video added and selected immediately");
+  auto *video = obs_scene_find_source(scene, "Streaming Media");
+  check(video && QString::fromUtf8(obs_source_get_unversioned_id(obs_sceneitem_get_source(video))) ==
+                  "streaming_media_youtube", "actual video item in destination");
+  check(!obs_scene_find_source(otherScene, "Streaming Media"), "other scene untouched");
+  addAudio->trigger();
+  check(picker->count() == 2 && picker->currentText() == "Streaming Audio" &&
+        obs_scene_find_source(scene, "Streaming Audio"), "audio added and selected");
+  addMedia->trigger();
+  check(picker->count() == 3 && picker->currentText() == "Streaming Media 2" &&
+        obs_scene_find_source(scene, "Streaming Media 2"), "unique source names");
+  liveOutput = true;
+  auto respond = [&](QMessageBox::StandardButton answer, bool changeScene = false) {
+    QTimer::singleShot(0, [&target, otherScene, answer, changeScene] {
+      auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+      check(dialog, "live confirmation visible");
+      if (changeScene)
+        target = obs_scene_get_source(otherScene);
+      dialog->button(answer)->click();
+    });
+  };
+  respond(QMessageBox::No);
+  addAudio->trigger();
+  check(picker->count() == 3 && !obs_scene_find_source(scene, "Streaming Audio 2"),
+        "declining live confirmation creates nothing");
+  respond(QMessageBox::Yes, true);
+  addAudio->trigger();
+  check(picker->count() == 3 && !obs_scene_find_source(otherScene, "Streaming Audio 2") &&
+            notice->text().contains("changed"), "scene change while confirming refuses");
+  target = obs_scene_get_source(scene);
+  respond(QMessageBox::Yes);
+  addAudio->trigger();
+  check(picker->count() == 4 && obs_scene_find_source(scene, "Streaming Audio 2"),
+        "confirmed live add creates exactly one source");
+  dock.reset();
+  for (const char *name : {"Streaming Media", "Streaming Audio", "Streaming Media 2",
+                           "Streaming Audio 2"})
+    obs_sceneitem_remove(obs_scene_find_source(scene, name));
+  obs_scene_release(scene);
+  obs_scene_release(otherScene);
+  obs_wait_for_destroy_queue();
+  info.id = "streaming_media_youtube";
   auto *fixture =
       obs_source_create(info.id, "Control fixture", nullptr, nullptr);
   check(fixture, "create controllable fixture");

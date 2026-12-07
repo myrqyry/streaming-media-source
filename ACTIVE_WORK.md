@@ -998,3 +998,23 @@ runtime, live installation or remote publication. Remaining FP-03:
 verified guided provisioning and existing-file import; FP-04: direct
 source creation with appropriate scene/undo/live safeguards. Workspace
 continuation: ../.meristem/obs-suite-ux-audit-2026-12-07.md.
+
+## 2026-12-07 — Create media/audio from dock (suite UX audit FP-04 partial)
+
+Add source menu creates an empty Streaming Media or Streaming Audio source
+in the current scene (Studio Mode preview), assigns unique names, selects
+the new UUID immediately and focuses URL input. Empty picker discovers
+external additions on existing 250 ms visible refresh; populated picker
+continues existing one-second discovery. Missing scene gives inline notice.
+Streaming/recording requires default-No confirmation; changed/removed
+destination or shutdown during confirmation refuses. No native undo entry;
+tooltip and docs explain manual removal. No automatic playback.
+RED missing factory/action contract, then existing transport regression
+detected placeholder selection change; fixed fallback selection.
+GREEN native build, 12/12 CTests: actual Qt actions with libobs scenes,
+missing scene, unique naming, both types, live decline/approve and
+changed destination. SMOKE_DOCK_CREATE=1 actual module + FFmpeg in Xvfb:
+empty=1 video=1 audio=1, exit 0, both parents/children destroyed. Smoke
+uses injected scene and output status; actual frontend Studio Mode and
+live stream behavior remain unqualified, no production install or push.
+FP-04 native undo and full cross-suite reconciliation remain.

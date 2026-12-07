@@ -2,6 +2,7 @@
 #include "media-queue.hpp"
 #include "resume-bookmark.hpp"
 #include <QApplication>
+#include <QAction>
 #include <QComboBox>
 #include <QFile>
 #include <QJsonArray>
@@ -173,6 +174,55 @@ int main(int argc, char **argv) {
       !load(argv[1],
             qPrintable(qEnvironmentVariable("SMOKE_MODULE_DATA", tmp.path()))))
     return 2;
+  if (qEnvironmentVariableIntValue("SMOKE_DOCK_CREATE")) {
+    auto *scene = obs_scene_create("Dock smoke scene");
+    if (!scene)
+      return 2;
+    std::unique_ptr<QWidget> dock(createMediaDockWidget({}, {}, [scene] {
+      return obs_source_get_ref(obs_scene_get_source(scene));
+    }, [] { return false; }));
+    dock->show();
+    auto *picker = dock->findChild<QComboBox *>("media-source-picker");
+    auto *video = dock->findChild<QAction *>("media-add-video-source");
+    auto *audio = dock->findChild<QAction *>("media-add-audio-source");
+    auto checkSource = [&](const char *name, const char *type) {
+      auto *item = obs_scene_find_source(scene, name);
+      if (!item || !picker)
+        return false;
+      auto *source = obs_sceneitem_get_source(item);
+      auto *settings = obs_source_get_settings(source);
+      const bool empty = !*obs_data_get_string(settings, "url");
+      obs_data_release(settings);
+      calldata_t call;
+      calldata_init(&call);
+      const bool ready = proc_handler_call(obs_source_get_proc_handler(source),
+                                          "streaming_media_status", &call);
+      calldata_free(&call);
+      return ready && empty && QString::fromUtf8(obs_source_get_unversioned_id(source)) == type &&
+             picker->currentData().toString() == QString::fromUtf8(obs_source_get_uuid(source));
+    };
+    const bool empty = picker && picker->count() == 0;
+    if (video)
+      video->trigger();
+    const bool addedVideo = picker && picker->count() == 1 &&
+                            checkSource("Streaming Media", "streaming_media_youtube");
+    if (audio)
+      audio->trigger();
+    const bool addedAudio = picker && picker->count() == 2 &&
+                            checkSource("Streaming Audio", "streaming_media_audio");
+    dock.reset();
+    for (const auto *name : {"Streaming Media", "Streaming Audio"})
+      if (auto *item = obs_scene_find_source(scene, name))
+        obs_sceneitem_remove(item);
+    obs_scene_release(scene);
+    pump();
+    obs_wait_for_destroy_queue();
+    pump();
+    obs_shutdown();
+    std::cout << "DOCK_CREATE empty=" << empty << " video=" << addedVideo
+              << " audio=" << addedAudio << std::endl;
+    return empty && addedVideo && addedAudio ? 0 : 1;
+  }
   auto d = obs_data_create();
   obs_data_set_string(d, "url", argv[2]);
   obs_data_set_bool(d, "hw", qEnvironmentVariableIntValue("SMOKE_HW") != 0);
