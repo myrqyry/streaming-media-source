@@ -61,8 +61,16 @@ The manual installer does not automatically verify the files on your behalf.
 
 ## 3. Refresh and play
 
-Choose **Refresh engine status** in the dock menu. **User-installed
-engine** means that both executable files were found; actual playback
+When no complete engine is detected, the dock displays an inline setup
+checklist with the manual yt-dlp and Deno executable status, direct
+**Setup guide** and **Open folder** actions, and **Recheck files**.
+You can also open **Manual engine setup…** from the engine menu even
+when an existing system engine is usable. Found indicates an executable
+file, not verified provenance or successful execution.
+
+Choose **Recheck files** in the checklist (or **Refresh engine status**
+in the engine menu). **User-installed engine** means that both
+executable files were found; actual playback
 confirms they run correctly. Paste a video or playlist link and choose Play.
 No OBS restart is needed after placing the files in the runtime folder.
 

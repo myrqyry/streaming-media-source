@@ -8,6 +8,9 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFileInfo>
+#include <QFile>
+#include <QDir>
+#include <QPushButton>
 #include <QFont>
 #include <QImage>
 #include <QLabel>
@@ -189,6 +192,48 @@ int main(int argc, char **argv) {
     // Destroy during an explicit update; worker cancellation must be safe.
     dock.reset();
   }
+  dock.reset();
+  // Exercise the visible setup path with a deliberately incomplete manual
+  // pair. Opening setup explicitly also works when a system engine exists.
+  const auto setupRoot = tmp.filePath("manual-setup");
+  const auto manual = QDir(setupRoot).filePath("manual");
+  check(QDir().mkpath(manual), "setup directory");
+  dock.reset(createMediaDockWidget({}, setupRoot));
+  dock->show();
+  settle();
+  auto setupAction = dock->findChild<QAction *>("media-engine-setup");
+  auto setupPanel = dock->findChild<QWidget *>("media-engine-setup-panel");
+  auto setupStatus = dock->findChild<QLabel *>("media-engine-setup-status");
+  auto setupRefresh = dock->findChild<QPushButton *>("media-engine-setup-refresh");
+  check(setupAction && setupPanel && setupStatus && setupRefresh,
+        "direct engine setup controls");
+  setupAction->trigger();
+  settle();
+  check(setupPanel->isVisible() && setupStatus->text().contains("yt-dlp: Missing") &&
+            setupStatus->text().contains("Deno: Missing"),
+        "empty manual setup explains both missing executables");
+  auto makeExecutable = [&](QString name) {
+#ifdef Q_OS_WIN
+    name += ".exe";
+#endif
+    QFile file(QDir(manual).filePath(name));
+    check(file.open(QIODevice::WriteOnly), "setup executable fixture");
+    file.write("fixture");
+    file.close();
+#ifndef Q_OS_WIN
+    check(file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                              QFileDevice::ExeOwner), "setup executable permission");
+#endif
+  };
+  makeExecutable("yt-dlp");
+  setupRefresh->click();
+  check(setupStatus->text().contains("yt-dlp: Found") &&
+            setupStatus->text().contains("Deno: Missing"), "partial pair explained");
+  makeExecutable("deno");
+  setupRefresh->click();
+  check(setupStatus->text().contains("Deno: Found") &&
+            dock->findChild<QLabel *>("media-engine-status")->text() == "User-installed engine",
+        "complete manual pair selected without restart");
   dock.reset();
   // Use actual dock clicks and a controllable OBS source. Two clicks in
   // one polling interval must not send the same pause command twice.

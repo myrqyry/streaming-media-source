@@ -510,6 +510,25 @@ class MediaDock : public QWidget {
   QString runtimeBundle, runtimeManaged;
   QLabel *engineStatus = nullptr;
   QToolButton *engineMenu = nullptr;
+  QWidget *engineSetupPanel = nullptr;
+  QLabel *engineSetupStatus = nullptr;
+  QPushButton *engineSetupDone = nullptr;
+  bool engineSetupRequested = false;
+  void refreshEngineSetup(bool ready) {
+    if (!engineSetupPanel)
+      return;
+    const auto manual = manualRuntimeStatus(runtimeManaged);
+    engineSetupStatus->setText(
+        runtimeManaged.isEmpty()
+            ? QString("No writable runtime folder is configured. See the setup guide.")
+            : QString("Manual setup: yt-dlp: %1 · Deno: %2\n"
+                      "Use the official downloads and verify them before adding "
+                      "both executables to the runtime folder.")
+                  .arg(manual.extractor ? "Found" : "Missing",
+                       manual.deno ? "Found" : "Missing"));
+    engineSetupDone->setVisible(ready);
+    engineSetupPanel->setVisible(!ready || engineSetupRequested);
+  }
   QThread *updateWorker = nullptr;
   std::shared_ptr<QString> updateResult;
   void refreshEngine() {
@@ -525,6 +544,7 @@ class MediaDock : public QWidget {
         engine.ready() ? "Media engine ready"
                        : "Open the engine menu to download yt-dlp and Deno and "
                          "open their installation folder.");
+    refreshEngineSetup(engine.ready());
   }
   void checkEngine() {
     if (updateWorker || runtimeBundle.isEmpty() || runtimeManaged.isEmpty())
@@ -548,6 +568,7 @@ class MediaDock : public QWidget {
       engineStatus->setText(*result);
       engineStatus->setToolTip(*result);
       engineMenu->setEnabled(true);
+      refreshEngineSetup(selectMediaRuntime(runtimeBundle, runtimeManaged).ready());
     });
     updateWorker->start();
   }
@@ -1517,6 +1538,12 @@ public:
     folder->setObjectName("media-engine-open-folder");
     auto refreshAction = menu->addAction("Refresh engine status");
     refreshAction->setObjectName("media-engine-refresh");
+    auto setup = menu->addAction("Manual engine setup…");
+    setup->setObjectName("media-engine-setup");
+    connect(setup, &QAction::triggered, this, [this] {
+      engineSetupRequested = true;
+      refreshEngine();
+    });
     auto guide = menu->addAction("Setup instructions");
     guide->setObjectName("media-engine-guide");
     connect(yt, &QAction::triggered, this, [] {
@@ -1575,6 +1602,40 @@ public:
     engineRow->addWidget(engineStatus, 1);
     engineRow->addWidget(engineMenu);
     layout->addLayout(engineRow);
+
+    engineSetupPanel = new QWidget(this);
+    engineSetupPanel->setObjectName("media-engine-setup-panel");
+    auto setupLayout = new QVBoxLayout(engineSetupPanel);
+    setupLayout->setContentsMargins(0, 0, 0, 0);
+    setupLayout->setSpacing(4);
+    engineSetupStatus = new QLabel(engineSetupPanel);
+    engineSetupStatus->setObjectName("media-engine-setup-status");
+    engineSetupStatus->setTextFormat(Qt::PlainText);
+    engineSetupStatus->setWordWrap(true);
+    engineSetupStatus->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    setupLayout->addWidget(engineSetupStatus);
+    auto setupActions = new QHBoxLayout;
+    auto setupGuide = new QPushButton("Setup guide", engineSetupPanel);
+    auto setupFolder = new QPushButton("Open folder", engineSetupPanel);
+    setupFolder->setEnabled(!runtimeManaged.isEmpty());
+    connect(setupGuide, &QPushButton::clicked, guide, &QAction::trigger);
+    connect(setupFolder, &QPushButton::clicked, folder, &QAction::trigger);
+    setupActions->addWidget(setupGuide);
+    setupActions->addWidget(setupFolder);
+    setupLayout->addLayout(setupActions);
+    auto setupReview = new QHBoxLayout;
+    auto setupRefresh = new QPushButton("Recheck files", engineSetupPanel);
+    setupRefresh->setObjectName("media-engine-setup-refresh");
+    connect(setupRefresh, &QPushButton::clicked, this, [this] { refreshEngine(); });
+    engineSetupDone = new QPushButton("Done", engineSetupPanel);
+    connect(engineSetupDone, &QPushButton::clicked, this, [this] {
+      engineSetupRequested = false;
+      refreshEngine();
+    });
+    setupReview->addWidget(setupRefresh);
+    setupReview->addWidget(engineSetupDone);
+    setupLayout->addLayout(setupReview);
+    layout->insertWidget(1, engineSetupPanel);
     refreshEngine();
     network = new QNetworkAccessManager(this);
     timer = new QTimer(this);

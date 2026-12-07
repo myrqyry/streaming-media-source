@@ -136,6 +136,15 @@ QString manualRuntimeDirectory(const QString &managed) {
   return managed.isEmpty() ? QString{} : QDir(managed).filePath("manual");
 }
 
+ManualRuntimeStatus manualRuntimeStatus(const QString &managed) {
+  const auto path = manualRuntimeDirectory(managed);
+  if (path.isEmpty())
+    return {};
+  const QDir dir(path);
+  return {!executable(dir.filePath(executableName("yt-dlp"))).isEmpty(),
+          !executable(dir.filePath(executableName("deno"))).isEmpty()};
+}
+
 MediaRuntime selectMediaRuntime(const QString &bundle, const QString &managed,
                                 const QStringList &paths, bool systemFallback) {
   auto engine = findMediaRuntime(bundle, {}, false);

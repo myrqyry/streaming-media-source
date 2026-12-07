@@ -22,6 +22,10 @@ QByteArray probeMediaHttps(const QString &url, bool hls,
                            QString *effectiveUrl = nullptr);
 
 QString manualRuntimeDirectory(const QString &managed);
+struct ManualRuntimeStatus {
+  bool extractor = false, deno = false;
+};
+ManualRuntimeStatus manualRuntimeStatus(const QString &managed);
 MediaRuntime selectMediaRuntime(const QString &bundle, const QString &managed,
                                 const QStringList &paths = {},
                                 bool systemFallback = true);

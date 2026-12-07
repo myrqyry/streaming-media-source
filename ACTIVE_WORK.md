@@ -979,3 +979,22 @@ including eight layout cases, README tests/link check, shell syntax
 and diff check. Windows uses full verify_stage on PE header fixtures;
 macOS layout tests exercise the real portable validator, not host
 architecture tools. No native runtime source or production CI changes.
+
+## 2026-12-07 — First-run engine checklist (suite UX audit FP-03 partial)
+
+Fast-forwarded master to existing origin/master ce7c0c9 before editing.
+The real dock exposes a missing-engine manual checklist directly under
+the source selector, with independent executable-presence status,
+setup guide, runtime folder, recheck and Done. Available on demand from
+the engine menu even with an existing system engine. Existing complete
+bundle/manual/system precedence, verified updater and permissions
+requirements unchanged. No automatic binary downloads, copying, chmod,
+network fetch or source creation introduced. RED actual Qt test failed
+on missing setup controls; GREEN full existing build and 12/12 CTests,
+including real widget actions with empty, partial and complete disposable
+manual file pair. Fixture files establish discovery, not executable
+authenticity or playback. No new provider playback, native Windows/macOS
+runtime, live installation or remote publication. Remaining FP-03:
+verified guided provisioning and existing-file import; FP-04: direct
+source creation with appropriate scene/undo/live safeguards. Workspace
+continuation: ../.meristem/obs-suite-ux-audit-2026-12-07.md.
