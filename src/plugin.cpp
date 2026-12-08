@@ -1,11 +1,15 @@
+#ifndef STREAMING_MEDIA_CORE_ONLY
 #include "async-image-source.hpp"
-#include "audio-handoff.hpp"
 #include "media-dock.hpp"
+#include "media-websocket.hpp"
+#endif
+#include <QCoreApplication>
+#include <QImage>
+#include "audio-handoff.hpp"
 #include "media-queue.hpp"
 #include "media-recovery.hpp"
 #include "playback-health.hpp"
 #include "media-runtime.hpp"
-#include "media-websocket.hpp"
 #include "playlist-import.hpp"
 #include "playlist-metadata.hpp"
 #include "preview-frame.hpp"
@@ -74,7 +78,13 @@ static QString managedPath() {
   return result;
 }
 static MediaRuntime runtime() {
+#ifdef STREAMING_MEDIA_CORE_ONLY
+  // Host owns its configuration; never adopt OBS's managed runtime directory.
+  auto engine = findMediaRuntime(bundlePath(), {}, false);
+  return engine.ready() ? engine : findMediaRuntime({}, {}, true);
+#else
   return selectMediaRuntime(bundlePath(), managedPath());
+#endif
 }
 struct Source {
   obs_source_t *parent = nullptr, *child = nullptr;
@@ -433,8 +443,12 @@ struct Source {
     Media m;
     auto engine = runtime();
     if (!engine.ready()) {
+#ifdef STREAMING_MEDIA_CORE_ONLY
+      m.error = "Media engine missing; configure the Streaming Media Core runtime";
+#else
       m.error = "Media engine missing; open Media engine options in the "
                 "Streaming Media dock";
+#endif
       m.retryResolution = false;
       return m;
     }
@@ -1657,7 +1671,27 @@ void activate(void *p) {
     s->reload();
 }
 } // namespace
+#ifdef STREAMING_MEDIA_CORE_ONLY
+namespace {
+std::unique_ptr<QCoreApplication> coreApplication;
+int coreArgc=1;
+char coreName[]="streaming-media-core";
+char* coreArgv[]={coreName,nullptr};
+}
+MODULE_EXPORT int streaming_media_core_abi(void){return 1;}
+// Returns a canonical public provider URL allocated with libobs's allocator.
+// The host must bfree it. Validation and allowlist remain owned by this plugin.
+MODULE_EXPORT char* streaming_media_core_url(const char* url,bool audioOnly){
+  const auto value=QString::fromUtf8(url?url:"");
+  if(!validSourceMediaUrl(value,audioOnly))return nullptr;
+  return bstrdup(qPrintable(canonicalMediaUrl(value)));
+}
+#endif
 bool obs_module_load(void) {
+#ifdef STREAMING_MEDIA_CORE_ONLY
+  if(!QCoreApplication::instance())
+    coreApplication=std::make_unique<QCoreApplication>(coreArgc,coreArgv);
+#endif
   obs_source_info i{};
   i.id = "streaming_media_youtube";
   i.type = OBS_SOURCE_TYPE_INPUT;
@@ -1700,11 +1734,23 @@ bool obs_module_load(void) {
   i.video_get_color_space = nullptr;
   i.icon_type = OBS_ICON_TYPE_AUDIO_OUTPUT;
   obs_register_source(&i);
+#ifndef STREAMING_MEDIA_CORE_ONLY
   registerAsyncImageSource();
   registerMediaDock(bundlePath(), managedPath());
+#endif
   blog(LOG_INFO, "[streaming-media] Loaded 0.6.0");
   return true;
 }
 
-void obs_module_post_load(void) { registerMediaWebsocket(); }
-void obs_module_unload(void) { unregisterMediaDock(); }
+void obs_module_post_load(void) {
+#ifndef STREAMING_MEDIA_CORE_ONLY
+  registerMediaWebsocket();
+#endif
+}
+void obs_module_unload(void) {
+#ifdef STREAMING_MEDIA_CORE_ONLY
+  coreApplication.reset();
+#else
+  unregisterMediaDock();
+#endif
+}

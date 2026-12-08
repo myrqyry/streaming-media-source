@@ -144,3 +144,9 @@ GUI thread.
 
 Linux verification: `ctest --test-dir build --output-on-failure` includes
 a real libobs graphics/pixel test when xvfb-run is available.
+
+### Frontend-independent playback module
+
+For an application embedding libobs rather than the OBS Studio frontend, configure the existing CMake project with `-DSTREAMING_MEDIA_BUILD_CORE=ON` and build the `obs-streaming-media-core` target. The optional module uses the exact same video/audio source registrations, resolver, queue, FFmpeg child, audio handoff and recovery logic. It does not link the OBS frontend API, register a Qt dock, register WebSocket handlers or register the async image source. It requires the matching libobs SDK/runtime and Qt Core, Gui and Network libraries. The default OBS Studio plugin target and installation are unchanged; the core target is deliberately not installed into OBS.
+
+The embedding application must open this specific module, check its libobs module version and `streaming_media_core_abi()` (currently 1), and then initialize it. `streaming_media_core_url(const char*, bool audioOnly)` returns an allocated canonical public provider URL or null for an unsupported URL; free returned strings with libobs `bfree`. The core creates a QCoreApplication if the host has none, and releases its own application at unload. It selects a bundled extractor/runtime under its supplied module data directory or the existing system runtime discovery. It does not load OBS's managed runtime configuration or provide updater UI. Keep sources destroyed before shutting down libobs. No provider support is widened by this adapter.

@@ -1,3 +1,9 @@
+# Latest integration checkpoint — frontend-independent Streaming Media Core (2026-12-07)
+
+- Optional CMake target `obs-streaming-media-core`, same native playback source code, resolver, audio handoff and recovery. No OBS frontend API, dock, WebSocket registration, async image source or managed runtime updates. Default OBS plugin target/install unchanged. Core ABI 1 exports canonical source URL validation and requires matching libobs module version. Host-provided or owned QCoreApplication.
+- Broadcast UI explicitly loads the matching module, creates actual video/audio sources and uses existing media transport. OBS32.2.0: real public YouTube test produced decoded Program frames and non-silent native audio; disposable extractor 429 fixture proved native failure/stop, canonical URL persistence and audio registration without signed/query leakage. Both targets built; existing 12 CTest tests passed. Core not built/qualified against OBS33 or other platforms; no installed plugin replacement or push. Existing untracked cache preserved.
+- Next: extend actual Broadcast UI queue/media management through existing native proc contracts and qualify remaining providers/runtimes. Camera work separate.
+
 # Active work
 Outcome: YouTube-first native OBS media source with reliable actual picture and
 audio, ordinary transport controls, and no browser or full download.

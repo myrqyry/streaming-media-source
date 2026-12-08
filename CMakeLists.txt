@@ -40,6 +40,16 @@ add_library(obs-streaming-media MODULE src/plugin.cpp src/media-dock.cpp src/med
 target_include_directories(obs-streaming-media PRIVATE ${OBS_WEBSOCKET_INCLUDE_DIR})
 target_link_libraries(obs-streaming-media PRIVATE OBS::libobs OBS::obs-frontend-api Qt6::Widgets Qt6::Network Qt6::Svg stream-resolver runtime-update)
 set_target_properties(obs-streaming-media PROPERTIES PREFIX "")
+# Optional native host adapter: same decoder, resolver, queue and recovery,
+# without the OBS frontend API, dock, WebSocket registration or image source.
+option(STREAMING_MEDIA_BUILD_CORE "Build the frontend-independent native playback module" OFF)
+if(STREAMING_MEDIA_BUILD_CORE)
+  add_library(obs-streaming-media-core MODULE src/plugin.cpp src/media-runtime.cpp)
+  target_compile_definitions(obs-streaming-media-core PRIVATE STREAMING_MEDIA_CORE_ONLY=1)
+  target_link_libraries(obs-streaming-media-core PRIVATE OBS::libobs Qt6::Core Qt6::Gui Qt6::Network stream-resolver runtime-update)
+  set_target_properties(obs-streaming-media-core PROPERTIES PREFIX "")
+endif()
+
 if(APPLE)
   set_target_properties(obs-streaming-media PROPERTIES
     BUNDLE TRUE BUNDLE_EXTENSION plugin
