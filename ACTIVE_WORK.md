@@ -1086,3 +1086,11 @@ or push. Existing unrelated untracked cache preserved.
 ## 2026-12-07 — Sampled decoder buffering diagnostics
 
 Kodi-inspired evidence-first playback diagnostics, not a second network cache. Current decoder epoch/seek serial counters count sampled buffering episodes, only time bracketed by consecutive BUFFERING observations <=2s apart, no invented time across a gap, pause or seek. New optional native `streaming_media_buffering_health_v1` proc in both variants; existing v1 playback health unchanged. Dock shows current observed duration, totals in tooltip and visible startup/clock stall/recovery label. Recovery policy and FFmpeg buffer settings unchanged. RED missing snapshot fields, GREEN recovery unit tests and 13/13 full CTests; both regular/core built with existing incremental ext4 build (no extra runtime copies). Isolated native public YouTube VOD HLS with actual video/mixed audio: injected private child state BUFFER_FAULT ready/observed/visible/cleared all 1; PLAYBACK_HEALTH playing/tooltip/paused/stable/resumed/idle all 1, exit 0. Synthetic decoder report, no real outage/throughput benchmark; core variant compiled but new proc not independently exercised through Broadcast UI. Logs /tmp/sm-buffer-{red,green,build,ctest,native}.log; raw native FFmpeg diagnostic log may contain signed temporary URLs, never publish it. No install or push: production binary predates several unrelated accumulated commits, full production replacement needs broader qualification.
+
+Follow-up: exact staged installed-layout module passed real public YouTube
+video/audio, injected buffering and pause/resume/stop. Full isolated Soma
+frontend provider suite (including actual Browser Source) passed, including
+actual idle Streaming Media diagnostic read in Soma and captured JSON.
+Both modules installed locally via atomic binary replacement, rollback
+preserved; existing media runtime unchanged, missing license notices added.
+No push or forced restart. Active buffering in Soma GUI not separately tested.
