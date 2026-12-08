@@ -986,6 +986,15 @@ and diff check. Windows uses full verify_stage on PE header fixtures;
 macOS layout tests exercise the real portable validator, not host
 architecture tools. No native runtime source or production CI changes.
 
+## 2026-12-04 — PR #8 reconciliation
+
+Master moved through PRs #6/#7 after migration candidate d7e6562.
+Merge current master into the qualification branch only; supersede the
+branch-only pilot workflow files, keep the shared full matrix, retain
+fail-closed guards and portable notice inventory, missing source notice,
+and directory symlink regressions. No runtime source changes. Previous
+run 47476415439 had 6/8 plugin legs passing, 2 pending at check.
+
 ## 2026-12-07 — First-run engine checklist (suite UX audit FP-03 partial)
 
 Fast-forwarded master to existing origin/master ce7c0c9 before editing.
