@@ -61,6 +61,7 @@ struct QueueCommand {
   QString op, url;
   int row = -1, target = -1;
   QString requestId;
+  QString expectedQueue; // Checked local host command, empty for legacy callers.
 };
 struct Result {
   Request req;
@@ -710,6 +711,51 @@ struct Source {
     cmd.target = int(calldata_int(call, "target"));
     s->enqueue(std::move(cmd));
   }
+#ifdef STREAMING_MEDIA_CORE_ONLY
+  static QJsonObject queueSnapshot(const MediaQueue& q,const QString& url,bool autoAdvance) {
+    return {{"current",url},{"items",QJsonArray::fromStringList(q.items())},{"autoAdvance",autoAdvance}};
+  }
+  // Publish an immutable control snapshot, not a cross-thread read of OBS's
+  // mutable settings. The video-thread commit and receipt share this lock.
+  QJsonObject publishedQueue;
+  uint64_t queueRevision=0;
+  void publishQueueLocked(const QJsonObject& value){
+    if(value!=publishedQueue){publishedQueue=value;++queueRevision;}
+  }
+  static void queueStatusProc(void* data,calldata_t* call){
+    auto s=static_cast<Source*>(data);
+    std::lock_guard<std::mutex> lock(s->mutex);
+    QJsonObject snapshot={{"queue",s->publishedQueue},{"revision",QString::number(s->queueRevision)}};
+    calldata_set_string(call,"json",QJsonDocument(snapshot).toJson(QJsonDocument::Compact).constData());
+  }
+  static void checkedQueueProc(void *data, calldata_t *call) {
+    auto s=static_cast<Source*>(data);
+    QueueCommand cmd;
+    cmd.op=QString::fromUtf8(calldata_string(call,"op"));
+    cmd.url=QString::fromUtf8(calldata_string(call,"url"));
+    cmd.row=int(calldata_int(call,"row"));cmd.target=int(calldata_int(call,"target"));
+    cmd.expectedQueue=QString::fromUtf8(calldata_string(call,"expected"));
+    calldata_set_string(call,"status","invalid");
+    if(cmd.expectedQueue.isEmpty()||cmd.expectedQueue.size()>110000||
+       !QJsonDocument::fromJson(cmd.expectedQueue.toUtf8()).isObject())return;
+    const QStringList ops={"append","remove","move","clear","autoplay","load","play","next"};
+    if(!ops.contains(cmd.op))return;
+    if((cmd.op=="append"||cmd.op=="load")&&!validSourceMediaUrl(cmd.url,s->audioOnly))return;
+    std::lock_guard<std::mutex> lock(s->mutex);
+    calldata_set_string(call,"status","busy");
+    if(s->closing||s->commands.size()>=64)return;
+    while(s->requestOrder.size()>=256){
+      auto it=std::find_if(s->requestOrder.begin(),s->requestOrder.end(),[&](const QString& k){return s->requestResults.value(k)!="pending";});
+      if(it==s->requestOrder.end())return;
+      s->requestResults.remove(*it);s->requestOrder.erase(it);
+    }
+    cmd.requestId=QUuid::createUuid().toString(QUuid::WithoutBraces);
+    s->requestOrder.append(cmd.requestId);s->requestResults.insert(cmd.requestId,"pending");
+    calldata_set_string(call,"requestId",qPrintable(cmd.requestId));
+    s->commands.push_back(std::move(cmd));
+    calldata_set_string(call,"status","pending");
+  }
+#endif
   static void submitProc(void *data, calldata_t *call) {
     auto s = static_cast<Source *>(data);
     auto url = QString::fromUtf8(calldata_string(call, "url")).trimmed();
@@ -1135,6 +1181,31 @@ struct Source {
         return c.row >= 0 && c.row < q.items().size() &&
                q.items()[c.row] == c.url;
       };
+#ifdef STREAMING_MEDIA_CORE_ONLY
+      if(!c.expectedQueue.isEmpty()){
+        QString outcome="applied";
+        if(QJsonDocument::fromJson(c.expectedQueue.toUtf8()).object()!=queueSnapshot(q,url,autoAdvance))
+          outcome="stale";
+        else if(c.op=="append"){
+          auto candidate=q;
+          if(!candidate.append(canonicalMediaUrl(c.url))||candidate.serialize().size()>100000)outcome="invalid";
+          else q=std::move(candidate);
+        }else if(c.op=="remove"){
+          if(q.take(c.row).isEmpty())outcome="invalid";
+        }else if(c.op=="move"){
+          if(!q.move(c.row,c.target))outcome="invalid";
+        }else if(c.op=="clear")q=MediaQueue{};
+        else if(c.op=="autoplay")autoAdvance=c.target!=0;
+        else if(c.op=="load"){url=canonicalMediaUrl(c.url);load=true;}
+        else if(c.op=="play"||c.op=="next"){
+          auto chosen=q.take(c.op=="next"?0:c.row);
+          if(chosen.isEmpty())outcome="invalid";
+          else{url=chosen;load=true;}
+        }else outcome="invalid";
+        receipts.append({c.requestId,outcome});
+        continue;
+      }
+#endif
       if (c.op == "remote_append")
         receipts.append(
             {c.requestId, validSourceMediaUrl(c.url, audioOnly)
@@ -1199,11 +1270,19 @@ struct Source {
       if (load && url == initialUrl)
         reload();
     }
+#ifdef STREAMING_MEDIA_CORE_ONLY
+    if(original!=q.serialize()||initialAuto!=autoAdvance||load||!receipts.isEmpty()){
+      std::lock_guard<std::mutex> l(mutex);
+      publishQueueLocked(queueSnapshot(q,url,autoAdvance));
+      for(const auto& receipt:receipts)requestResults.insert(receipt.first,receipt.second);
+    }
+#else
     if (!receipts.isEmpty()) {
       std::lock_guard<std::mutex> l(mutex);
       for (const auto &receipt : receipts)
         requestResults.insert(receipt.first, receipt.second);
     }
+#endif
   }
   void tick() {
     // OBS applies video-source updates on a later video tick. Do not admit
@@ -1538,6 +1617,16 @@ void *create(obs_data_t *settings, obs_source_t *parent) {
                    "void streaming_media_command(string op, string url, int "
                    "row, int target)",
                    Source::commandProc, s);
+#ifdef STREAMING_MEDIA_CORE_ONLY
+  proc_handler_add(proc,
+    "void streaming_media_queue_v1(string op, string url, int row, int target, string expected, out string requestId, out string status)",
+    Source::checkedQueueProc,s);
+  proc_handler_add(proc,"void streaming_media_queue_status_v1(out string json)",Source::queueStatusProc,s);
+  s->publishQueueLocked(Source::queueSnapshot(
+    MediaQueue::fromJson(QString::fromUtf8(obs_data_get_string(settings,"queue"))),
+    QString::fromUtf8(obs_data_get_string(settings,"url")),
+    obs_data_get_bool(settings,"auto_advance")));
+#endif
   proc_handler_add(proc,
                    "void streaming_media_status(out string title, out string "
                    "error, out int width, out int height)",
@@ -1692,7 +1781,7 @@ int coreArgc=1;
 char coreName[]="streaming-media-core";
 char* coreArgv[]={coreName,nullptr};
 }
-MODULE_EXPORT int streaming_media_core_abi(void){return 1;}
+MODULE_EXPORT int streaming_media_core_abi(void){return 2;}
 // Returns a canonical public provider URL allocated with libobs's allocator.
 // The host must bfree it. Validation and allowlist remain owned by this plugin.
 MODULE_EXPORT char* streaming_media_core_url(const char* url,bool audioOnly){
