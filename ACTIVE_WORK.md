@@ -1024,3 +1024,20 @@ empty=1 video=1 audio=1, exit 0, both parents/children destroyed. Smoke
 uses injected scene and output status; actual frontend Studio Mode and
 live stream behavior remain unqualified, no production install or push.
 FP-04 native undo and full cross-suite reconciliation remain.
+
+## 2026-12-07 — scoped extractor proxy
+Commit d43415e: opt-in STREAMING_MEDIA_EXTRACTOR_PROXY (HTTP/SOCKS5/SOCKS5H).
+Applies only to yt-dlp children; rejects malformed settings before launch,
+preserves default inherited environment, never stores proxy credentials in
+scene settings/argv, classifies 407 separately. Qt probes, thumbnails,
+runtime updates and FFmpeg are not tunneled by this feature. No proxy daemon.
+RED/GREEN runner and diagnostic regressions; full 12/12 CTest on ext4 temp
+fixtures, native plugin and optional core compiled on Windows NVMe. NTFS
+permission fixture cannot remove executability, so CTest used /tmp. Isolated
+loaded OBS module reached local rejecting HTTP CONNECT and SOCKS5H servers
+(8 connects each, both terminal safe diagnostics, exit 0). Real default
+YouTube smoke: 1920x1080, 26 nonblack frames, 40 source/43 mixed audio blocks,
+pause/seek/resume passed, queue auto-next and edit passed, exit 0.
+Concurrent uncommitted core queue-control changes were present during build
+and deliberately excluded from this commit. No real successful tunneled
+playback or cross-platform runtime qualification, no install or push.
