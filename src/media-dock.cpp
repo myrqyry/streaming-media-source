@@ -1390,8 +1390,7 @@ class MediaDock : public QWidget {
         text += " · Live";
       if (w && h)
         text += QString(" · %1 × %2").arg(w).arg(h);
-      status->setText(error.isEmpty() ? text : error);
-      QString statusTip = status->text();
+      QString statusTip = error.isEmpty() ? text : error;
       calldata_t healthCall;
       calldata_init(&healthCall);
       if (proc_handler_call(obs_source_get_proc_handler(s.get()),
@@ -1407,6 +1406,12 @@ class MediaDock : public QWidget {
       if (proc_handler_call(obs_source_get_proc_handler(s.get()),
                             "streaming_media_playback_health_v1", &healthCall)) {
         auto phase = QString::fromUtf8(calldata_string(&healthCall, "phase"));
+        if (error.isEmpty() && phase == "clock_stalled")
+          text += " · VOD clock stalled";
+        else if (error.isEmpty() && phase == "startup_stalled")
+          text += " · Startup stalled";
+        else if (error.isEmpty() && phase == "recovering")
+          text += " · Recovering";
         phase.replace('_', ' ');
         const auto age = calldata_int(&healthCall, "sampleAgeMs");
         const auto progressAge = calldata_int(&healthCall, "progressAgeMs");
@@ -1420,6 +1425,24 @@ class MediaDock : public QWidget {
           statusTip += QString("\nRecovery attempts: %1 / 2").arg(retries);
       }
       calldata_free(&healthCall);
+      calldata_init(&healthCall);
+      if (proc_handler_call(obs_source_get_proc_handler(s.get()),
+                            "streaming_media_buffering_health_v1", &healthCall)) {
+        const auto episodes = calldata_int(&healthCall, "episodes");
+        const auto observed = calldata_int(&healthCall, "observedMs");
+        const auto current = calldata_int(&healthCall, "currentMs");
+        if (episodes >= 0 && observed >= 0) {
+          statusTip += QString("\nObserved decoder buffering: %1 episode(s), %2 s (since load or seek)")
+                           .arg(episodes).arg(observed / 1000.0, 0, 'f', 1);
+          if (current >= 0) {
+            statusTip += QString("\nCurrent observed buffering: %1 s").arg(current / 1000.0, 0, 'f', 1);
+            if (error.isEmpty() && state == OBS_MEDIA_STATE_BUFFERING)
+              text += QString(" · %1 s observed").arg(current / 1000.0, 0, 'f', 1);
+          }
+        }
+      }
+      calldata_free(&healthCall);
+      status->setText(error.isEmpty() ? text : error);
       status->setToolTip(statusTip);
       auto twitch = canonicalProviderUrl(current);
       auto imageUrl = info.value("thumbnail").toString();

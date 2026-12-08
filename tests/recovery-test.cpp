@@ -121,6 +121,31 @@ int main() {
                      Phase::Buffering, Phase::LiveUnverified, Phase::Ended, Phase::Error})
     check(!shouldRecoverClockStall(phase, true, true, false, false, false),
           "non-stall does not request clock recovery");
+  PlaybackHealth buffering;
+  buffering.observe(0, 10, 0, Phase::Playing, 100);
+  buffering.observe(100, 10, 0, Phase::Buffering, 100);
+  buffering.observe(1100, 10, 0, Phase::Buffering, 100);
+  auto b = buffering.read(1200, 10, 0);
+  check(b.bufferingEpisodes == 1 && b.bufferingObservedMs == 1000 &&
+        b.currentBufferingMs == 1000, "only sampled buffering interval counted");
+  buffering.observe(1500, 10, 0, Phase::Paused, 100);
+  b = buffering.read(1500, 10, 0);
+  check(b.bufferingEpisodes == 1 && b.bufferingObservedMs == 1000 &&
+        b.currentBufferingMs == -1, "pause closes buffering without inferring transition time");
+  buffering.observe(2000, 10, 0, Phase::Buffering, 100);
+  buffering.observe(2500, 10, 0, Phase::Buffering, 100);
+  check(buffering.read(4501, 10, 0).bufferingObservedMs == -1, "stale totals not presented");
+  buffering.observe(5500, 10, 0, Phase::Buffering, 100);
+  b = buffering.read(5500, 10, 0);
+  check(b.bufferingEpisodes == 3 && b.bufferingObservedMs == 1500 && b.currentBufferingMs == 0,
+        "sampling gap is a new observed episode, no fabricated time");
+  buffering.observe(5600, 10, 1, Phase::Buffering, 100);
+  b = buffering.read(5600, 10, 1);
+  check(b.bufferingEpisodes == 1 && b.bufferingObservedMs == 0, "seek resets diagnostic scope");
+  buffering.observe(5700, 11, 0, Phase::Idle, 0);
+  b = buffering.read(5700, 11, 0);
+  check(b.bufferingEpisodes == 0 && b.bufferingObservedMs == 0 && b.currentBufferingMs == -1,
+        "source epoch resets diagnostics");
   VodClock clock;
   check(clock.position(8502448) == 0 && !clock.ready(), "uninitialized clock");
   check(!clock.observe(0), "ignore decoder placeholder timestamp");

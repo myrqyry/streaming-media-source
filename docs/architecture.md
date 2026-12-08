@@ -143,6 +143,12 @@ native playback smoke can be run with `SMOKE_PLAYBACK_HEALTH=1` using the
 normal YouTube smoke command. It exercises actual decoded video and mixed
 audio, dock tooltip, pause beyond the stall threshold, resume and stop.
 
+### Decoder buffering observations
+
+Both native module variants publish `streaming_media_buffering_health_v1` (`episodes`, `observedMs`, `currentMs`, `sampleAgeMs`). Counts and durations describe the current decoder generation and seek serial, including reset on re-resolution/recovery. A duration counts only the interval between consecutive BUFFERING observations no more than two seconds apart. Gaps split episodes without inventing time; pause/opening/playing close them. Stale or missing observations return -1, and `currentMs` is -1 outside buffering. These are sampled decoder reports, not measured network starvation, downloaded bytes, latency, or frame delivery. The older health proc remains unchanged.
+
+The dock displays current observed buffering time, cumulative episode count and duration in the status tooltip, and startup/clock stalls and recovery in the visible status. No automatic policy or network buffer size is changed. `SMOKE_BUFFER_FAULT=1` with `LD_PRELOAD=build/libsm-clock-fault.so` (inside the xvfb-run environment) injects only the private decoder's reported BUFFERING state during actual native playback and tests the new proc, visible status, tooltip, cleared state, pause/resume/stop. This is a synthetic observation fault, not a real network outage.
+
 ### Clock-stall recovery qualification
 
 The default-off experimental source setting `recover_clock_stalls` requires

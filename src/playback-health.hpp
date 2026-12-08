@@ -34,6 +34,7 @@ struct PlaybackHealthSnapshot {
   PlaybackPhase phase = PlaybackPhase::Unknown;
   int64_t ageMs = -1, progressAgeMs = -1;
   int attempts = 0;
+  int64_t bufferingEpisodes = -1, bufferingObservedMs = -1, currentBufferingMs = -1;
 };
 // Tick-owned observations; readers copy a small coherent snapshot. A clock
 // stall is evidence about the VOD decoder clock, not network or frame health.
@@ -44,6 +45,7 @@ class PlaybackHealth {
   int64_t sampledAt = -1, lastPosition = -1, advancedAt = -1, startupAt = -1;
   PlaybackPhase input = PlaybackPhase::Unknown;
   PlaybackHealthSnapshot latest;
+  int64_t bufferingEpisodes = 0, bufferingObservedMs = 0, currentBufferingMs = -1;
 public:
   void observe(int64_t now, uint64_t gen, uint64_t seekSerial,
                PlaybackPhase phase, int64_t position, int attempts = 0,
@@ -52,6 +54,24 @@ public:
     const bool sameEpoch = sampledAt >= 0 && now >= sampledAt &&
                            now - sampledAt <= staleMs &&
                            generation == gen && seek == seekSerial;
+    // Count only intervals bracketed by actual buffering observations.
+    // A sampling gap splits an observed episode, never invents its duration.
+    if (sampledAt < 0 || generation != gen || seek != seekSerial || now < sampledAt) {
+      bufferingEpisodes = bufferingObservedMs = 0;
+      currentBufferingMs = -1;
+    }
+    if (phase == PlaybackPhase::Buffering) {
+      if (sameEpoch && input == PlaybackPhase::Buffering) {
+        const auto delta = now - sampledAt;
+        bufferingObservedMs += delta;
+        currentBufferingMs += delta;
+      } else {
+        ++bufferingEpisodes;
+        currentBufferingMs = 0;
+      }
+    } else {
+      currentBufferingMs = -1;
+    }
     const bool continuous = sameEpoch && vodClockExpected &&
                             input == PlaybackPhase::Playing &&
                             phase == PlaybackPhase::Playing;
@@ -71,7 +91,8 @@ public:
     seek = seekSerial;
     sampledAt = now;
     input = phase;
-    latest = {phase, 0, advancedAt < 0 ? -1 : now - advancedAt, attempts};
+    latest = {phase, 0, advancedAt < 0 ? -1 : now - advancedAt, attempts,
+              bufferingEpisodes, bufferingObservedMs, currentBufferingMs};
     if (expectingClock) {
       if (advancedAt < 0)
         latest.phase = now - startupAt >= startupStallMs

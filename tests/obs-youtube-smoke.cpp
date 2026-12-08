@@ -317,7 +317,8 @@ int main(int argc, char **argv) {
   audio_convert_info conv{48000, AUDIO_FORMAT_FLOAT_PLANAR, SPEAKERS_STEREO};
   obs_add_raw_audio_callback(0, &conv, mixedCb, nullptr);
   const bool clockFault = qEnvironmentVariableIntValue("SMOKE_CLOCK_FAULT") != 0;
-  if (clockFault || qEnvironmentVariableIntValue("SMOKE_PLAYBACK_HEALTH")) {
+  const bool bufferFault = qEnvironmentVariableIntValue("SMOKE_BUFFER_FAULT") != 0;
+  if (clockFault || bufferFault || qEnvironmentVariableIntValue("SMOKE_PLAYBACK_HEALTH")) {
     auto phaseIs = [&](const char *expected) {
       calldata_t c;
       calldata_init(&c);
@@ -340,6 +341,44 @@ int main(int argc, char **argv) {
       return status && status->toolTip().contains("Playback health: playing");
     });
     bool faultPass = true;
+    bool bufferPass = true;
+    if (bufferFault) {
+      using ForceBuffer = void (*)(obs_source_t *);
+      auto force = reinterpret_cast<ForceBuffer>(dlsym(RTLD_DEFAULT, "sm_fixture_buffering"));
+      obs_source_t *child = nullptr;
+      obs_source_enum_active_sources(s, [](obs_source_t *, obs_source_t *c, void *p) {
+        auto out = static_cast<obs_source_t **>(p);
+        if (!*out) *out = obs_source_get_ref(c);
+      }, &child);
+      auto read = [&](bool active) {
+        calldata_t c;
+        calldata_init(&c);
+        const bool called = proc_handler_call(obs_source_get_proc_handler(s),
+            "streaming_media_buffering_health_v1", &c);
+        const auto episodes = calldata_int(&c, "episodes");
+        const auto observed = calldata_int(&c, "observedMs");
+        const auto current = calldata_int(&c, "currentMs");
+        const bool good = called && episodes >= 1 && observed >= 500 &&
+            (active ? current >= 500 : current == -1);
+        calldata_free(&c);
+        return good;
+      };
+      const bool ready = playing && force && child;
+      bool observed = false, visible = false, cleared = false;
+      if (ready) {
+        force(child);
+        observed = until(5, [&] { return phaseIs("buffering") && read(true); });
+        visible = until(3, [&] { return status && status->text().contains("s observed") &&
+            status->toolTip().contains("Observed decoder buffering:"); });
+        force(nullptr);
+        cleared = until(5, [&] { return phaseIs("playing") && read(false); });
+      }
+      if (force) force(nullptr);
+      if (child) obs_source_release(child);
+      bufferPass = ready && observed && visible && cleared;
+      fprintf(stderr, "BUFFER_FAULT ready=%d observed=%d visible=%d cleared=%d\n",
+          ready, observed, visible, cleared);
+    }
     if (clockFault) {
       using Freeze = void (*)(obs_source_t *);
       auto freeze = reinterpret_cast<Freeze>(dlsym(RTLD_DEFAULT, "sm_fixture_freeze_clock"));
@@ -401,7 +440,7 @@ int main(int argc, char **argv) {
     obs_wait_for_destroy_queue();
     pump();
     obs_shutdown();
-    return playing && tooltip && paused && stillPaused && resumed && idle && faultPass ? 0 : 1;
+    return playing && tooltip && paused && stillPaused && resumed && idle && faultPass && bufferPass ? 0 : 1;
   }
   if (!restartMode.isEmpty()) {
     const auto savedPosition = [&] {

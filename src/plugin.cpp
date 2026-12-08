@@ -899,6 +899,17 @@ struct Source {
     calldata_set_int(call, "progressAgeMs", snapshot.progressAgeMs);
     calldata_set_int(call, "recoveryAttempts", snapshot.attempts);
   }
+  static void bufferingHealthProc(void *data, calldata_t *call) {
+    auto s = static_cast<Source *>(data);
+    const auto gen = s->epoch.load(), serial = s->healthSeekSerial.load();
+    auto snapshot = s->playbackHealth.read(nowMs(), gen, serial);
+    if (gen != s->epoch.load() || serial != s->healthSeekSerial.load())
+      snapshot = {};
+    calldata_set_int(call, "episodes", snapshot.bufferingEpisodes);
+    calldata_set_int(call, "observedMs", snapshot.bufferingObservedMs);
+    calldata_set_int(call, "currentMs", snapshot.currentBufferingMs);
+    calldata_set_int(call, "sampleAgeMs", snapshot.ageMs);
+  }
   void destroyPreviewGraphics() {
     if (previewStage)
       gs_stagesurface_destroy(previewStage);
@@ -1712,6 +1723,10 @@ void *create(obs_data_t *settings, obs_source_t *parent) {
                    "void streaming_media_playback_health_v1(out string phase, "
                    "out int sampleAgeMs, out int progressAgeMs, "
                    "out int recoveryAttempts)", Source::playbackHealthProc, s);
+  proc_handler_add(proc,
+                   "void streaming_media_buffering_health_v1(out int episodes, "
+                   "out int observedMs, out int currentMs, out int sampleAgeMs)",
+                   Source::bufferingHealthProc, s);
   proc_handler_add(proc,
                    "void streaming_media_preview(int seen, out int generation, "
                    "out int width, out int height, out string pixels)",
