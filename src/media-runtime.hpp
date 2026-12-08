@@ -19,7 +19,8 @@ QByteArray probeMediaHttps(const QString &url, bool hls,
                            std::chrono::steady_clock::time_point deadline,
                            const std::function<bool()> &cancelled,
                            MediaProvider provider = MediaProvider::YouTube,
-                           QString *effectiveUrl = nullptr);
+                           QString *effectiveUrl = nullptr,
+                           const QString &proxy = {});
 
 QString manualRuntimeDirectory(const QString &managed);
 struct ManualRuntimeStatus {

@@ -115,3 +115,42 @@ python3 tests/extractor-proxy-smoke.py build/obs-youtube-smoke build/obs-streami
 ```
 The fixtures reject connections locally to prove actual HTTP CONNECT
 and SOCKS5H routing and a terminal, sanitized source error.
+
+## Optional direct-media HTTP playback proxy (experimental)
+
+For direct media rather than extractor-only routing, set
+`STREAMING_MEDIA_HTTP_PROXY=http://127.0.0.1:8080` before launching the
+host. This uses the same HTTP endpoint for the extractor, Qt rendition
+probes, and FFmpeg's direct HTTPS media connection. Use a trusted,
+credential-free HTTP CONNECT endpoint. Authentication and SOCKS are
+not supported by the stock decoder route; the extractor-only setting
+above remains available for those.
+
+Remove any nonempty `no_proxy` or `NO_PROXY` from the launch environment
+and unset any conflicting extractor-only setting. Invalid or conflicting
+configuration is rejected rather than silently falling back.
+
+This mode deliberately selects only direct MP4/M4A, WebM or MP3
+renditions compatible with the existing provider rules, or the existing
+bounded TikTok download route. It pins a matching direct demuxer.
+Adaptive HLS, including HLS-only live streams, is not supported in this
+mode: FFmpeg 6.1 does not propagate the per-input proxy option to
+segments opened from a local playlist. A lower-resolution direct
+combined video may be selected if available; otherwise the source
+reports that there is no reachable direct rendition. Default playback
+with the variable unset is unchanged.
+
+This is not a host-wide traffic isolation feature. Thumbnails, other
+Qt API requests, runtime updates and other OBS sources keep their
+existing routes. No global proxy or daemon is configured.
+
+Linux verification: public YouTube dedicated audio through a temporary
+loopback CONNECT relay, actual decoded audio, pause/seek/resume and
+nonzero FFmpeg tunnel bytes. Video availability is provider-dependent;
+the tested YouTube video had no reachable direct combined rendition.
+
+```sh
+python3 tests/playback-proxy-smoke.py build/obs-youtube-smoke build/obs-streaming-media.so
+# Optional direct video candidate (may fail if no direct rendition is available):
+python3 tests/playback-proxy-smoke.py build/obs-youtube-smoke build/obs-streaming-media.so --video
+```

@@ -225,13 +225,31 @@ int main(int argc, char **argv) {
  {"url":"https://manifest.googlevideo.com/a-bad","protocol":"m3u8_native","vcodec":"none","acodec":null,"abr":128},
  {"url":"https://manifest.googlevideo.com/v-good","protocol":"m3u8_native","vcodec":"avc1","acodec":"none","width":1920,"height":1080},
  {"url":"https://manifest.googlevideo.com/v-too-big","protocol":"m3u8_native","vcodec":"avc1","acodec":"none","width":3840,"height":2160},
- {"url":"https://rr1.googlevideo.com/progressive","protocol":"https","vcodec":"avc1","acodec":"mp4a","height":360}]})";
+ {"url":"https://rr1.googlevideo.com/progressive","protocol":"https","ext":"mp4","vcodec":"avc1","acodec":"mp4a","height":360}]})";
   auto selected = selectMedia(formats, 1080, [](const QString &url, bool) {
     return !url.endsWith("a-bad");
   });
   check(selected.error.isEmpty() && selected.manifest.contains("a-good") &&
             !selected.manifest.contains("v-too-big"),
         "reject unavailable audio and honor maximum resolution");
+  int directProbes = 0;
+  auto proxied = selectMedia(formats, 1080,
+      [&](const QString &, bool hls) { ++directProbes; return !hls; },
+      MediaProvider::YouTube, true);
+  check(proxied.error.isEmpty() && proxied.direct.endsWith("progressive") &&
+        proxied.directDemuxer == "mov" && directProbes == 1,
+        "proxy mode excludes HLS before probing and pins direct demuxer");
+  auto hlsOnly = selectMedia(formats, 1080, [](const QString &, bool) { return false; },
+                            MediaProvider::YouTube, true);
+  check(!hlsOnly.error.isEmpty() && hlsOnly.retryResolution == false,
+        "proxy mode must not fall back to unqualified HLS");
+  check(!selectAudioMedia(aac, [](const QString &, bool) { return true; },
+                          MediaProvider::SoundCloud, true).error.isEmpty(),
+        "proxy audio rejects HLS-only streams");
+  auto proxyAudio = selectAudioMedia(ytAudio, [](const QString &, bool) { return true; },
+                                     MediaProvider::YouTube, true);
+  check(proxyAudio.error.isEmpty() && proxyAudio.directDemuxer == "mov",
+        "proxy audio pins supported direct demuxer");
   auto fallback = selectMedia(formats, 1080,
                               [](const QString &, bool hls) { return !hls; });
   check(fallback.error.isEmpty() && fallback.direct.endsWith("progressive"),

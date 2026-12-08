@@ -1041,3 +1041,22 @@ pause/seek/resume passed, queue auto-next and edit passed, exit 0.
 Concurrent uncommitted core queue-control changes were present during build
 and deliberately excluded from this commit. No real successful tunneled
 playback or cross-platform runtime qualification, no install or push.
+
+## 2026-12-07 — direct playback proxy
+Opt-in STREAMING_MEDIA_HTTP_PROXY selects a credential-free HTTP CONNECT
+route for yt-dlp, Qt rendition probes and FFmpeg direct input. Rejects
+nonempty no_proxy/NO_PROXY (actual FFmpeg bypass reproduced), conflicting
+extractor settings, credentials and unsupported schemes. Pinned direct
+MP4/M4A, WebM or MP3 demuxers only; default path unchanged. Existing
+bounded TikTok download remains local playback. Initial adaptive HLS smoke
+decoded 1080p but had zero decoder CONNECTs: independent ffprobe local
+playlist fixture reproduced nested segment bypass. HLS excluded before
+selection; no unqualified fallback. Real public YouTube video had no
+reachable direct combined format and stopped with explicit error.
+Actual isolated OBS YouTube dedicated audio passed twice, latest 38 source
+and 40 mixed audio blocks, pause/seek/resume and source teardown passed;
+relay recorded 2 decoder CONNECTs and 5,557,056 received decoder bytes,
+2 other rendition connections. All 12 CTest passed; both native modules
+built on Windows NVMe, private/permission-sensitive fixtures on ext4.
+No HLS or direct video success claim, no authenticated decoder proxy,
+no host-wide traffic isolation, no installation or push.

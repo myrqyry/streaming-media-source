@@ -1,12 +1,11 @@
 #pragma once
+#include "playback-proxy.hpp"
 #include <QProcessEnvironment>
 #include <QUrl>
 #include <optional>
 
-// Explicit opt-in for yt-dlp children only. Do not change OBS's process
-// environment or imply that the independent decoder is tunneled.
-inline constexpr auto extractorProxyVariable =
-    "STREAMING_MEDIA_EXTRACTOR_PROXY";
+// Apply only to yt-dlp child environments, never OBS globally. The separately
+// validated playback route may supply the same address.
 inline constexpr auto extractorProxyError =
     "Invalid extractor proxy; use an HTTP or SOCKS5 URL with an explicit port";
 
@@ -21,9 +20,9 @@ extractorEnvironment(QProcessEnvironment base, const QString &value) {
       (!url.path().isEmpty() && url.path() != "/") || url.hasQuery() ||
       url.hasFragment())
     return std::nullopt;
-  for (const auto *key :
-       {"http_proxy", "https_proxy", "all_proxy", "no_proxy", "HTTP_PROXY",
-        "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", extractorProxyVariable})
+  for (const auto *key : {"http_proxy", "https_proxy", "all_proxy", "no_proxy",
+                          "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+                          extractorProxyVariable, playbackProxyVariable})
     base.remove(key);
   const auto address = QString::fromLatin1(url.toEncoded());
   base.insert("http_proxy", address);
@@ -32,6 +31,11 @@ extractorEnvironment(QProcessEnvironment base, const QString &value) {
 }
 
 inline std::optional<QProcessEnvironment> extractorEnvironment() {
-  return extractorEnvironment(QProcessEnvironment::systemEnvironment(),
-                              qEnvironmentVariable(extractorProxyVariable));
+  auto base = QProcessEnvironment::systemEnvironment();
+  const auto playback = playbackProxy(base);
+  if (!playback)
+    return std::nullopt;
+  return extractorEnvironment(base, playback->isEmpty()
+                                        ? base.value(extractorProxyVariable)
+                                        : *playback);
 }

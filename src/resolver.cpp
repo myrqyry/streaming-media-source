@@ -455,6 +455,19 @@ TwitchVodSlice sliceFinitePlaylist(const QByteArray &normalized,
 static bool hls(const QJsonObject &o) {
   return o.value("protocol").toString().startsWith("m3u8");
 }
+// Proxy mode cannot safely decode nested HLS URLs with stock FFmpeg 6.1.
+static QString directDemuxer(const QJsonObject &format) {
+  if (hls(format))
+    return {};
+  const auto ext = format.value("ext").toString();
+  if (ext == "mp4" || ext == "m4a")
+    return "mov";
+  if (ext == "webm")
+    return "matroska";
+  if (ext == "mp3")
+    return "mp3";
+  return {};
+}
 static bool hasTrack(const QJsonObject &o, const char *key) {
   auto s = o.value(key).toString();
   return !s.isEmpty() && s != "none";
@@ -632,7 +645,7 @@ Media parseMedia(const QByteArray &bytes, MediaProvider provider) {
 
 Media selectMedia(const QByteArray &bytes, int maxHeight,
                   const std::function<bool(const QString &, bool)> &probe,
-                  MediaProvider provider) {
+                  MediaProvider provider, bool directOnly) {
   auto j = QJsonDocument::fromJson(bytes);
   if (!j.isObject())
     return parseMedia(bytes, provider);
@@ -650,6 +663,8 @@ Media selectMedia(const QByteArray &bytes, int maxHeight,
         combined.push_back(f);
       continue;
     }
+    if (directOnly && directDemuxer(f).isEmpty())
+      continue;
     bool kickClip = kickClipFormat(root, f, provider);
     bool clip = twitchClipFormat(root, f, provider) || kickClip;
     bool v = hasTrack(f, "vcodec") || clip, a = hasTrack(f, "acodec") || clip;
@@ -712,10 +727,18 @@ Media selectMedia(const QByteArray &bytes, int maxHeight,
     selected.insert("requested_formats", QJsonArray{f});
     auto m = parseMedia(QJsonDocument(selected).toJson(QJsonDocument::Compact),
                         provider);
-    if (m.error.isEmpty())
+    if (m.error.isEmpty()) {
+      if (directOnly)
+        m.directDemuxer = directDemuxer(f);
       return m;
+    }
   }
   Media m;
+  if (directOnly) {
+    m.error = "No reachable direct rendition for HTTP proxy; HLS is unsupported";
+    m.retryResolution = false;
+    return m;
+  }
   m.error = provider == MediaProvider::TikTok
                 ? "No reachable public TikTok MP4 (media access denied or "
                   "unsupported rendition)"
@@ -749,9 +772,12 @@ bool validVodPlaylist(const QByteArray &body) {
 
 Media selectAudioMedia(const QByteArray &bytes,
                        const std::function<bool(const QString &, bool)> &probe,
-                       MediaProvider provider) {
+                       MediaProvider provider, bool directOnly) {
   Media result;
-  result.error = "No reachable dedicated audio stream";
+  result.error = directOnly ? "No reachable direct audio for HTTP proxy; HLS is unsupported"
+                            : "No reachable dedicated audio stream";
+  if (directOnly)
+    result.retryResolution = false;
   auto root = QJsonDocument::fromJson(bytes).object();
   const auto key = root.value("extractor_key").toString();
   if (root.value("is_live").toBool() || root.value("has_drm").toBool() ||
@@ -785,6 +811,8 @@ Media selectAudioMedia(const QByteArray &bytes,
       continue;
     if (audioOnlyProvider(provider) && ext != "mp3" && !scHls)
       continue;
+    if (directOnly && directDemuxer(f).isEmpty())
+      continue;
     if (f.value("audio_channels").toInt(2) > 2)
       continue;
     if (f.value("format_id").toString().contains("-drc"))
@@ -802,6 +830,8 @@ Media selectAudioMedia(const QByteArray &bytes,
     if (!probe(url, manifest))
       continue;
     result.hlsDirect = manifest;
+    if (directOnly)
+      result.directDemuxer = directDemuxer(formats[i]);
     result.direct = url;
     result.info = normalizedMediaInfo(root, provider);
     result.title = result.info.value("title").toString();

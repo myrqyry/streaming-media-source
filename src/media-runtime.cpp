@@ -5,6 +5,7 @@
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QStandardPaths>
 #include <QTimer>
@@ -65,10 +66,16 @@ MediaRuntime findMediaRuntime(const QString &bundle, const QStringList &paths,
 QByteArray probeMediaHttps(const QString &url, bool hls,
                            std::chrono::steady_clock::time_point deadline,
                            const std::function<bool()> &cancelled,
-                           MediaProvider provider, QString *effectiveUrl) {
+                           MediaProvider provider, QString *effectiveUrl,
+                           const QString &proxy) {
   using namespace std::chrono;
   auto end = std::min(deadline, steady_clock::now() + seconds(5));
   QNetworkAccessManager network;
+  if (!proxy.isEmpty()) {
+    const QUrl address(proxy);
+    network.setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, address.host(),
+                                   quint16(address.port())));
+  }
   QUrl next(url, QUrl::StrictMode);
   for (int redirects = 0; redirects <= 3; ++redirects) {
     if (cancelled() || steady_clock::now() >= end ||

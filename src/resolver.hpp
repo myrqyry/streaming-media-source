@@ -43,6 +43,7 @@ struct Media {
   QJsonObject info;
   std::shared_ptr<QTemporaryDir> temporaryMedia;
   QString localFile;
+  QString playbackProxy, directDemuxer; // Ephemeral proxy route and pinned container.
   // Unset preserves the existing recovery policy for format/probe failures.
   std::optional<bool> retryResolution;
   bool live = false;
@@ -58,12 +59,13 @@ Media parseMedia(const QByteArray &json,
 #include <functional>
 Media selectMedia(const QByteArray &json, int maxHeight,
                   const std::function<bool(const QString &, bool)> &probe,
-                  MediaProvider provider = MediaProvider::YouTube);
+                  MediaProvider provider = MediaProvider::YouTube,
+                  bool directOnly = false);
 bool validVodPlaylist(const QByteArray &body);
 
 Media selectAudioMedia(const QByteArray &json,
                        const std::function<bool(const QString &, bool)> &probe,
-                       MediaProvider provider);
+                       MediaProvider provider, bool directOnly = false);
 bool audioOnlyProvider(MediaProvider provider);
 
 constexpr qint64 TikTokDownloadLimit = 64LL * 1024 * 1024;

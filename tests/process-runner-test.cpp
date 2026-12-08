@@ -1,5 +1,6 @@
 #include "process-runner.hpp"
 #include "extractor-proxy.hpp"
+#include "playback-proxy.hpp"
 #include <QCoreApplication>
 #include <chrono>
 #include <cstdio>
@@ -60,6 +61,29 @@ int main(int argc, char **argv) {
                                         1024, 128, [] { return false; }, *scoped);
   check(child.state == ProcessState::Exited && child.exitCode == 0 &&
         child.output == "socks5://127.0.0.1:1080", "actual scoped child environment");
+  QProcessEnvironment routeEnv;
+  const auto off = playbackProxy(routeEnv);
+  check(off && off->isEmpty(), "default playback route unchanged");
+  routeEnv.insert(playbackProxyVariable, "http://127.0.0.1:8080");
+  auto route = playbackProxy(routeEnv);
+  check(route && *route == "http://127.0.0.1:8080", "explicit HTTP playback proxy");
+  check(playbackOptions({}, *route) ==
+        "protocol_whitelist=https,tcp,tls,httpproxy http_proxy=http://127.0.0.1:8080",
+        "restrict direct network path when proxy enabled");
+  check(playbackOptions("protocol_whitelist=file", {}) == "protocol_whitelist=file",
+        "default/local options unchanged");
+  routeEnv.insert("no_proxy", "*");
+  check(!playbackProxy(routeEnv), "reject FFmpeg bypass");
+  routeEnv.remove("no_proxy");
+  routeEnv.insert(extractorProxyVariable, "socks5://127.0.0.1:1080");
+  check(!playbackProxy(routeEnv), "reject conflicting extractor route");
+  routeEnv.remove(extractorProxyVariable);
+  for (const auto &bad : {"socks5://localhost:1080", "http://secret:pw@localhost:8080",
+                          "http://localhost:8080/path", "http://localhost:8080?x=1",
+                          "http://localhost:0", "http://localhost:8080#x"}) {
+    routeEnv.insert(playbackProxyVariable, bad);
+    check(!playbackProxy(routeEnv), "reject unsupported or credential-bearing playback proxy");
+  }
   auto ok = run("ok");
   check(ok.state == ProcessState::Exited && ok.exitCode == 0 && ok.output == "ok",
         "successful child");

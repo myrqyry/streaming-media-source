@@ -461,7 +461,15 @@ struct Source {
       m.retryResolution = false;
       return m;
     }
-    const auto environment = extractorEnvironment();
+    const auto base = QProcessEnvironment::systemEnvironment();
+    const auto proxy = playbackProxy(base);
+    if (!proxy) {
+      m.error = playbackProxyError;
+      m.retryResolution = false;
+      return m;
+    }
+    const auto environment = extractorEnvironment(
+        base, proxy->isEmpty() ? base.value(extractorProxyVariable) : *proxy);
     if (!environment) {
       m.error = extractorProxyError;
       m.retryResolution = false;
@@ -532,7 +540,7 @@ struct Source {
             QString effective;
             auto body = probeMediaHttps(
                 url, hls, deadline, [&] { return closing || epoch != r.id; },
-                provider, &effective);
+                provider, &effective, *proxy);
             if (!hls)
               return !body.isEmpty();
             auto normalized =
@@ -543,7 +551,7 @@ struct Source {
             slices.insert(url, slice);
             return true;
           },
-          provider);
+          provider, !proxy->isEmpty());
       if (selected.error.isEmpty() && selected.hlsDirect) {
         auto slice = slices.value(selected.direct);
         selected.manifest = QString::fromUtf8(slice.manifest);
@@ -551,6 +559,7 @@ struct Source {
         selected.segmentStartMs = slice.startMs;
         selected.segmentDurationMs = slice.durationMs;
       }
+      selected.playbackProxy = *proxy;
       return selected;
     }
     QHash<QString, QByteArray> snapshots;
@@ -580,7 +589,7 @@ struct Source {
           QString effective;
           auto body = probeMediaHttps(
               url, hls, deadline, [&] { return closing || epoch != r.id; },
-              provider, &effective);
+              provider, &effective, *proxy);
           if (!hls)
             return (provider == MediaProvider::Twitch ||
                     provider == MediaProvider::TikTok)
@@ -602,7 +611,7 @@ struct Source {
           snapshots.insert(url, body);
           return true;
         },
-        provider);
+        provider, !proxy->isEmpty());
     if (finiteHls && selected.error.isEmpty()) {
       auto snapshot = snapshots.value(selected.direct);
       if (snapshot.contains("#EXT-X-MAP:") ||
@@ -626,6 +635,7 @@ struct Source {
       selected.videoPlaylist = snapshots.value(selected.videoUrl);
       selected.audioPlaylist = snapshots.value(selected.audioUrl);
     }
+    selected.playbackProxy = *proxy;
     return selected;
   }
   void run() {
@@ -1347,6 +1357,16 @@ struct Source {
       blog(LOG_WARNING, "[streaming-media] %s", qPrintable(r->media.error));
       return;
     }
+    if (!r->media.playbackProxy.isEmpty()) {
+      const auto currentProxy =
+          playbackProxy(QProcessEnvironment::systemEnvironment());
+      if (!currentProxy || *currentProxy != r->media.playbackProxy ||
+          r->media.hlsDirect || !r->media.manifest.isEmpty() ||
+          r->media.directDemuxer.isEmpty()) {
+        fail("HTTP proxy requires a direct media rendition and unchanged proxy settings");
+        return;
+      }
+    }
     QString input = r->media.direct;
     if (!r->media.manifest.isEmpty()) {
       input = temp.filePath(QString::number(r->req.id) + ".m3u8");
@@ -1404,12 +1424,14 @@ struct Source {
     activeCache = std::move(r->media.temporaryMedia);
     auto twitch = mediaProvider(r->req.url) != MediaProvider::YouTube;
     obs_data_set_string(settings, "input_format",
-                        audioOnly ? (r->media.hlsDirect ? "hls" : "")
+                        !r->media.playbackProxy.isEmpty()
+                            ? qPrintable(r->media.directDemuxer)
+                        : audioOnly ? (r->media.hlsDirect ? "hls" : "")
                         : twitch && !r->media.hlsDirect ? "mov"
                         : r->media.manifest.isEmpty() && !r->media.hlsDirect
                             ? ""
                             : "hls");
-    obs_data_set_string(settings, "ffmpeg_options",
+    const QString decoderOptions =
                         cached ? "protocol_whitelist=file"
                         : audioOnly
                             ? (r->media.manifest.isEmpty()
@@ -1426,7 +1448,11 @@ struct Source {
                         : r->media.manifest.isEmpty()
                             ? ""
                             : "protocol_whitelist=file,http,https,tcp,tls,"
-                              "crypto allowed_extensions=ALL");
+                              "crypto allowed_extensions=ALL";
+    obs_data_set_string(
+        settings, "ffmpeg_options",
+        qPrintable(playbackOptions(decoderOptions,
+                                   cached ? QString{} : r->media.playbackProxy)));
     obs_data_set_bool(settings, "seekable",
                       !r->media.live && !r->media.segmentVod);
     obs_data_set_bool(settings, "restart_on_activate", false);
