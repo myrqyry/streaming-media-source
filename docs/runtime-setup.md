@@ -116,41 +116,52 @@ python3 tests/extractor-proxy-smoke.py build/obs-youtube-smoke build/obs-streami
 The fixtures reject connections locally to prove actual HTTP CONNECT
 and SOCKS5H routing and a terminal, sanitized source error.
 
-## Optional direct-media HTTP playback proxy (experimental)
+## Optional HTTP playback proxy (experimental)
 
-For direct media rather than extractor-only routing, set
-`STREAMING_MEDIA_HTTP_PROXY=http://127.0.0.1:8080` before launching the
-host. This uses the same HTTP endpoint for the extractor, Qt rendition
-probes, and FFmpeg's direct HTTPS media connection. Use a trusted,
-credential-free HTTP CONNECT endpoint. Authentication and SOCKS are
-not supported by the stock decoder route; the extractor-only setting
-above remains available for those.
+Set `STREAMING_MEDIA_HTTP_PROXY=http://127.0.0.1:8080` before launching
+the host. This uses the same HTTP endpoint for the extractor, Qt rendition
+probes, and FFmpeg media connections. Use a trusted, credential-free HTTP
+CONNECT endpoint. Authentication and SOCKS are not supported by the stock
+decoder route; the extractor-only setting remains available for those.
 
-Remove any nonempty `no_proxy` or `NO_PROXY` from the launch environment
-and unset any conflicting extractor-only setting. Invalid or conflicting
-configuration is rejected rather than silently falling back.
+With both bypass variables unset, the mode selects direct MP4/M4A,
+WebM or MP3 renditions compatible with the existing provider rules, or
+the existing bounded TikTok download route. It pins the direct demuxer.
 
-This mode deliberately selects only direct MP4/M4A, WebM or MP3
-renditions compatible with the existing provider rules, or the existing
-bounded TikTok download route. It pins a matching direct demuxer.
-Adaptive HLS, including HLS-only live streams, is not supported in this
-mode: FFmpeg 6.1 does not propagate the per-input proxy option to
-segments opened from a local playlist. A lower-resolution direct
-combined video may be selected if available; otherwise the source
-reports that there is no reachable direct rendition. Default playback
-with the variable unset is unchanged.
+To also enable finite YouTube HLS (including separate adaptive audio
+and video tracks), launch with exactly the IPv4 loopback exception:
+
+```sh
+STREAMING_MEDIA_HTTP_PROXY=http://127.0.0.1:8080 no_proxy=127.0.0.1 NO_PROXY=127.0.0.1 obs
+```
+
+The plugin starts a private, ephemeral IPv4 loopback listener on a
+dedicated thread. It serves only validated in-memory playlist snapshots
+under unguessable, generation-scoped paths; it does not serve files or
+relay media bytes. FFmpeg opens the master and rendition playlists over
+loopback HTTP, inherits the CONNECT route for remote HTTPS segments, and
+does the native decoding. Stock FFmpeg 6.1 loses per-input proxy options
+when opening nested segments from a local file, which is why the HTTP
+metadata endpoint is necessary. A wildcard or remote-host bypass, a
+conflicting extractor-only setting or unsupported proxy URL is rejected.
+
+The HLS route is currently limited to validated finite YouTube video
+playlists. HLS-only live streams and other HLS providers remain
+unqualified. If a compatible rendition is unavailable, resolution fails
+rather than intentionally falling back to an unqualified HLS route.
+Default playback with the proxy variable unset is unchanged.
 
 This is not a host-wide traffic isolation feature. Thumbnails, other
 Qt API requests, runtime updates and other OBS sources keep their
 existing routes. No global proxy or daemon is configured.
 
-Linux verification: public YouTube dedicated audio through a temporary
-loopback CONNECT relay, actual decoded audio, pause/seek/resume and
-nonzero FFmpeg tunnel bytes. Video availability is provider-dependent;
-the tested YouTube video had no reachable direct combined rendition.
+Linux verification: actual public YouTube dedicated audio and 1080p
+adaptive video through a temporary loopback CONNECT relay, decoded
+audio/video, pause/seek/resume, source teardown and nonzero FFmpeg
+tunnel bytes. The relay counts connections and bytes without logging
+signed URLs.
 
 ```sh
 python3 tests/playback-proxy-smoke.py build/obs-youtube-smoke build/obs-streaming-media.so
-# Optional direct video candidate (may fail if no direct rendition is available):
 python3 tests/playback-proxy-smoke.py build/obs-youtube-smoke build/obs-streaming-media.so --video
 ```

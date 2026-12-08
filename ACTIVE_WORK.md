@@ -1060,3 +1060,25 @@ relay recorded 2 decoder CONNECTs and 5,557,056 received decoder bytes,
 built on Windows NVMe, private/permission-sensitive fixtures on ext4.
 No HLS or direct video success claim, no authenticated decoder proxy,
 no host-wide traffic isolation, no installation or push.
+
+## 2026-12-07 — finite adaptive YouTube HLS through HTTP proxy
+Experimental HTTP proxy mode accepts only exact IPv4 loopback bypass
+(no_proxy=127.0.0.1, uppercase either unset or identical). No process
+environment changes. Initial local-file HLS loses proxy options in
+FFmpeg 6.1; independent nested HTTP master/variant fixture observed two
+loopback playlist requests and one remote CONNECT. Dedicated Qt listener
+serves bounded immutable in-memory manifests on an ephemeral IPv4 port,
+using random generation tokens, weak registry and source leases; no media
+relay/files, no worker-thread network waits on video tick. Existing finite
+YouTube playlist validation retained, direct demuxer fallback pinned.
+Other HLS providers/live/audio HLS remain unqualified; direct audio and
+bounded TikTok routes unchanged. Server unit tests validate paths,
+methods, size bounds and lease revocation. Both module variants built
+on Windows NVMe; 13/13 CTest passed with ext4 permission-sensitive fixtures.
+Real isolated OBS YouTube adaptive playback: 1920x1080, 27 nonblack frames,
+41 source/44 mixed audio blocks, pause/seek/resume and teardown passed;
+12 decoder CONNECTs, 15,972,522 received decoder bytes. Direct audio
+recheck passed with 40 source/41 mixed audio blocks, 2 decoder CONNECTs,
+5,945,473 received decoder bytes and controls/teardown. No host-wide
+traffic isolation, no cross-platform runtime qualification, no install
+or push. Existing unrelated untracked cache preserved.

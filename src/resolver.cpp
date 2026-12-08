@@ -728,8 +728,7 @@ Media selectMedia(const QByteArray &bytes, int maxHeight,
     auto m = parseMedia(QJsonDocument(selected).toJson(QJsonDocument::Compact),
                         provider);
     if (m.error.isEmpty()) {
-      if (directOnly)
-        m.directDemuxer = directDemuxer(f);
+      m.directDemuxer = directDemuxer(f);
       return m;
     }
   }

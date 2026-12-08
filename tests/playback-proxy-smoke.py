@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in Linux direct YouTube audio (or candidate video) via a loopback CONNECT relay."""
+"""Opt-in Linux direct YouTube audio or adaptive video via a loopback CONNECT relay."""
 import os
 import select
 import socket
@@ -78,6 +78,9 @@ def main():
                        SMOKE_AUDIO="1" if audio_only else "0")
             for key in ("no_proxy", "NO_PROXY", "STREAMING_MEDIA_EXTRACTOR_PROXY"):
                 env.pop(key, None)
+            if not audio_only:
+                env["no_proxy"] = "127.0.0.1"
+                env["NO_PROXY"] = "127.0.0.1"
             result = subprocess.run(["xvfb-run", "-a", smoke, module,
                                      "https://www.youtube.com/watch?v=aqz-KE-bpKQ"],
                                     env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -87,7 +90,9 @@ def main():
                     print(line, flush=True)
             print(f"CONNECTS={server.connections} DECODER_CONNECTS={server.decoder_connections} "
                   f"DECODER_BYTES={server.decoder_bytes} OTHER_RENDITIONS={server.other_renditions}", flush=True)
-            if result.returncode or not server.decoder_connections or server.decoder_bytes < 100000 or not server.other_renditions:
+            expected_video = audio_only or "PLAY width=1920 height=1080" in result.stdout
+            if (result.returncode or not expected_video or not server.decoder_connections
+                    or server.decoder_bytes < 100000 or not server.other_renditions):
                 raise SystemExit(1)
         finally:
             server.shutdown()

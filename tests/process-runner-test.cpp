@@ -72,6 +72,16 @@ int main(int argc, char **argv) {
         "restrict direct network path when proxy enabled");
   check(playbackOptions("protocol_whitelist=file", {}) == "protocol_whitelist=file",
         "default/local options unchanged");
+  check(!loopbackHlsEnabled(routeEnv), "direct mode without loopback bypass");
+  routeEnv.insert("no_proxy", "127.0.0.1");
+  check(playbackProxy(routeEnv) && loopbackHlsEnabled(routeEnv),
+        "exact IPv4 loopback bypass enables private playlists");
+  routeEnv.insert("NO_PROXY", "127.0.0.1,googlevideo.com");
+  check(!playbackProxy(routeEnv), "reject remote bypass");
+  routeEnv.remove("NO_PROXY");
+  check(playbackOptions({}, *route, true) ==
+        "protocol_whitelist=http,https,tcp,tls,httpproxy allowed_extensions=ALL http_proxy=http://127.0.0.1:8080",
+        "HLS permits HTTP metadata but no file protocol");
   routeEnv.insert("no_proxy", "*");
   check(!playbackProxy(routeEnv), "reject FFmpeg bypass");
   routeEnv.remove("no_proxy");

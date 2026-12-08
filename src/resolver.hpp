@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 class QTemporaryDir;
+struct PlaylistLease;
 enum class MediaProvider {
   Unknown,
   YouTube,
@@ -43,6 +44,7 @@ struct Media {
   QJsonObject info;
   std::shared_ptr<QTemporaryDir> temporaryMedia;
   QString localFile;
+  std::shared_ptr<const PlaylistLease> playlistLease;
   QString playbackProxy, directDemuxer; // Ephemeral proxy route and pinned container.
   // Unset preserves the existing recovery policy for format/probe failures.
   std::optional<bool> retryResolution;

@@ -11,6 +11,7 @@
 #include "playback-health.hpp"
 #include "media-runtime.hpp"
 #include "extractor-proxy.hpp"
+#include "playlist-server.hpp"
 #include "playlist-import.hpp"
 #include "playlist-metadata.hpp"
 #include "preview-frame.hpp"
@@ -45,6 +46,7 @@ MODULE_EXPORT const char *obs_module_description(void) {
   return "Streaming Media: native internet media playback";
 }
 namespace {
+std::unique_ptr<PlaylistServer> playlistServer;
 struct Request {
   QString url;
   int height = 1080;
@@ -94,6 +96,8 @@ struct Source {
   std::atomic<uint64_t> audioSeen{0};
   QTemporaryDir temp;
   std::shared_ptr<QTemporaryDir> activeCache;
+  std::shared_ptr<const PlaylistLease> activePlaylist;
+  QList<std::shared_ptr<const PlaylistLease>> retiredPlaylists;
   QList<std::shared_ptr<QTemporaryDir>> retiredCaches;
   std::atomic<bool> closing{false}, accept{false}, loading{false},
       failed{false}, finished{false};
@@ -261,6 +265,11 @@ struct Source {
     obs_data_set_string(blank, "local_file", "");
     if (activeCache)
       retiredCaches.append(std::move(activeCache));
+    if (activePlaylist) {
+      retiredPlaylists.append(std::move(activePlaylist));
+      while (retiredPlaylists.size() > 2)
+        retiredPlaylists.removeFirst();
+    }
     obs_source_update(child, blank);
     obs_data_release(blank);
   }
@@ -576,6 +585,11 @@ struct Source {
     }
     bool live =
         QJsonDocument::fromJson(output).object().value("is_live").toBool();
+    // Only the existing validated finite YouTube snapshots are qualified for
+    // loopback HTTP inheritance. Other providers retain direct-only mode.
+    const bool proxyHls = !proxy->isEmpty() && loopbackHlsEnabled(base) &&
+                          playlistServer && playlistServer->ready() &&
+                          provider == MediaProvider::YouTube && !live;
     if (finiteHls && live) {
       m.error = "Recording is still live; use the channel URL";
       return m;
@@ -611,7 +625,7 @@ struct Source {
           snapshots.insert(url, body);
           return true;
         },
-        provider, !proxy->isEmpty());
+        provider, !proxy->isEmpty() && !proxyHls);
     if (finiteHls && selected.error.isEmpty()) {
       auto snapshot = snapshots.value(selected.direct);
       if (snapshot.contains("#EXT-X-MAP:") ||
@@ -634,6 +648,25 @@ struct Source {
     if (!selected.live) {
       selected.videoPlaylist = snapshots.value(selected.videoUrl);
       selected.audioPlaylist = snapshots.value(selected.audioUrl);
+    }
+    if (proxyHls && selected.error.isEmpty() &&
+        (!selected.manifest.isEmpty() || selected.hlsDirect)) {
+      auto master = selected.manifest.toUtf8();
+      if (!selected.videoPlaylist.isEmpty() && !selected.audioPlaylist.isEmpty()) {
+        master.replace(selected.videoUrl.toUtf8(), "video.m3u8");
+        master.replace(selected.audioUrl.toUtf8(), "audio.m3u8");
+      } else if (selected.hlsDirect && master.isEmpty()) {
+        master = snapshots.value(selected.direct);
+      } else {
+        master.clear();
+      }
+      selected.playlistLease = playlistServer->publish(
+          master, selected.videoPlaylist, selected.audioPlaylist);
+      if (!selected.playlistLease) {
+        selected.error = "Cannot publish validated private HLS playlists";
+        selected.retryResolution = false;
+        return selected;
+      }
     }
     selected.playbackProxy = *proxy;
     return selected;
@@ -1298,8 +1331,10 @@ struct Source {
     // OBS applies video-source updates on a later video tick. Do not admit
     // old decoder frames/audio or signals while that update is pending.
     const bool updated = decoderUpdated.exchange(false);
-    if (updated)
+    if (updated) {
       retiredCaches.clear();
+      retiredPlaylists.clear();
+    }
     if (waitingDecoder && updated) {
       waitingDecoder = false;
       decoderEnded = false;
@@ -1358,17 +1393,21 @@ struct Source {
       return;
     }
     if (!r->media.playbackProxy.isEmpty()) {
-      const auto currentProxy =
-          playbackProxy(QProcessEnvironment::systemEnvironment());
+      const auto base = QProcessEnvironment::systemEnvironment();
+      const auto currentProxy = playbackProxy(base);
+      const bool loopback = bool(r->media.playlistLease);
       if (!currentProxy || *currentProxy != r->media.playbackProxy ||
-          r->media.hlsDirect || !r->media.manifest.isEmpty() ||
-          r->media.directDemuxer.isEmpty()) {
-        fail("HTTP proxy requires a direct media rendition and unchanged proxy settings");
+          (loopback && !loopbackHlsEnabled(base)) ||
+          (!loopback && (r->media.hlsDirect || !r->media.manifest.isEmpty() ||
+                         r->media.directDemuxer.isEmpty()))) {
+        fail("HTTP proxy requires a validated rendition and unchanged proxy settings");
         return;
       }
     }
     QString input = r->media.direct;
-    if (!r->media.manifest.isEmpty()) {
+    if (r->media.playlistLease) {
+      input = r->media.playlistLease->url;
+    } else if (!r->media.manifest.isEmpty()) {
       input = temp.filePath(QString::number(r->req.id) + ".m3u8");
       QFile f(input);
       if (!temp.isValid() ||
@@ -1422,9 +1461,16 @@ struct Source {
     if (activeCache)
       retiredCaches.append(std::move(activeCache));
     activeCache = std::move(r->media.temporaryMedia);
+    if (activePlaylist) {
+      retiredPlaylists.append(std::move(activePlaylist));
+      while (retiredPlaylists.size() > 2)
+        retiredPlaylists.removeFirst();
+    }
+    activePlaylist = std::move(r->media.playlistLease);
     auto twitch = mediaProvider(r->req.url) != MediaProvider::YouTube;
     obs_data_set_string(settings, "input_format",
-                        !r->media.playbackProxy.isEmpty()
+                        activePlaylist ? "hls"
+                        : !r->media.playbackProxy.isEmpty()
                             ? qPrintable(r->media.directDemuxer)
                         : audioOnly ? (r->media.hlsDirect ? "hls" : "")
                         : twitch && !r->media.hlsDirect ? "mov"
@@ -1452,7 +1498,8 @@ struct Source {
     obs_data_set_string(
         settings, "ffmpeg_options",
         qPrintable(playbackOptions(decoderOptions,
-                                   cached ? QString{} : r->media.playbackProxy)));
+                                   cached ? QString{} : r->media.playbackProxy,
+                                   bool(activePlaylist))));
     obs_data_set_bool(settings, "seekable",
                       !r->media.live && !r->media.segmentVod);
     obs_data_set_bool(settings, "restart_on_activate", false);
@@ -1821,6 +1868,11 @@ bool obs_module_load(void) {
   if(!QCoreApplication::instance())
     coreApplication=std::make_unique<QCoreApplication>(coreArgc,coreArgv);
 #endif
+  const auto networkEnv = QProcessEnvironment::systemEnvironment();
+  const auto configuredProxy = playbackProxy(networkEnv);
+  if (configuredProxy && !configuredProxy->isEmpty() &&
+      loopbackHlsEnabled(networkEnv))
+    playlistServer = std::make_unique<PlaylistServer>();
   obs_source_info i{};
   i.id = "streaming_media_youtube";
   i.type = OBS_SOURCE_TYPE_INPUT;
@@ -1877,6 +1929,7 @@ void obs_module_post_load(void) {
 #endif
 }
 void obs_module_unload(void) {
+  playlistServer.reset();
 #ifdef STREAMING_MEDIA_CORE_ONLY
   coreApplication.reset();
 #else
