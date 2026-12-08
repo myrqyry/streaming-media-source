@@ -3,6 +3,7 @@
 #include "mingcute-icons.hpp"
 #include "media-queue.hpp"
 #include "media-runtime.hpp"
+#include "extractor-proxy.hpp"
 #include "playlist-import.hpp"
 #include "playlist-metadata.hpp"
 #include "preview-frame.hpp"
@@ -406,11 +407,17 @@ class MediaDock : public QWidget {
       importMessage("Media engine missing");
       return;
     }
+    const auto environment = extractorEnvironment();
+    if (!environment) {
+      importMessage(extractorProxyError);
+      return;
+    }
     importSource = QString::fromUtf8(obs_source_get_uuid(s.get()));
     importPlay = immediate;
     importBytes.clear();
     auto p = new QProcess(this);
     importProcess = p;
+    p->setProcessEnvironment(*environment);
     p->setProgram(engine.extractor);
     auto extractor = playlistExtractor(link);
     p->setArguments({"--ignore-config", "--flat-playlist", "--playlist-end",
@@ -1062,7 +1069,16 @@ class MediaDock : public QWidget {
     auto engine = selectMediaRuntime(runtimeBundle, runtimeManaged);
     if (!engine.ready())
       return;
+    const auto environment = extractorEnvironment();
+    if (!environment) {
+      if (auto cached = playlistCache.object(key)) {
+        cached->titleDone = true;
+        cached->imageDone = true;
+      }
+      return;
+    }
     auto p = new QProcess(this);
+    p->setProcessEnvironment(*environment);
     metadataProcess = p;
     metadataBytes.clear();
     metadataOverflow = false;

@@ -1,6 +1,7 @@
 #pragma once
 #include <QByteArray>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QStringList>
 #include <algorithm>
 #include <chrono>
@@ -18,7 +19,8 @@ struct ProcessResult {
 inline ProcessResult runBoundedProcess(
     const QString &program, const QStringList &args,
     std::chrono::steady_clock::time_point deadline, qsizetype outputLimit,
-    qsizetype diagnosticsLimit, const std::function<bool()> &cancelled) {
+    qsizetype diagnosticsLimit, const std::function<bool()> &cancelled,
+    const QProcessEnvironment &environment = QProcessEnvironment::systemEnvironment()) {
   using namespace std::chrono;
   ProcessResult result;
   auto interruption = [&] {
@@ -39,6 +41,7 @@ inline ProcessResult runBoundedProcess(
     return result;
   }
   QProcess process;
+  process.setProcessEnvironment(environment);
   auto stop = [&] {
     if (process.state() == QProcess::NotRunning)
       return;

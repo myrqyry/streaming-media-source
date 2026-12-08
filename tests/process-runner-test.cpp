@@ -1,4 +1,5 @@
 #include "process-runner.hpp"
+#include "extractor-proxy.hpp"
 #include <QCoreApplication>
 #include <chrono>
 #include <cstdio>
@@ -21,6 +22,11 @@ int main(int argc, char **argv) {
       std::fputs("END", stderr);
       std::fputs("ok", stdout);
       return 7;
+    } else if (mode == "proxy") {
+      const auto value = qgetenv("https_proxy");
+      std::fwrite(value.constData(), 1, value.size(), stdout);
+      if (qEnvironmentVariableIsSet("no_proxy"))
+        return 9;
     } else if (mode == "sleep") {
       std::this_thread::sleep_for(seconds(10));
     } else {
@@ -34,6 +40,26 @@ int main(int argc, char **argv) {
     return runBoundedProcess(self, {mode}, steady_clock::now() + milliseconds(ms),
                              1024, 128, cancel);
   };
+  QProcessEnvironment original;
+  original.insert("PATH", "fixture");
+  original.insert("https_proxy", "http://original.invalid:8080");
+  original.insert("no_proxy", "*");
+  const auto unchanged = extractorEnvironment(original, {});
+  check(unchanged && *unchanged == original, "unset preserves inherited environment");
+  const auto scoped = extractorEnvironment(original, "socks5://127.0.0.1:1080");
+  check(scoped && scoped->value("https_proxy") == "socks5://127.0.0.1:1080" &&
+        scoped->value("http_proxy") == scoped->value("https_proxy") &&
+        !scoped->contains("no_proxy") && scoped->value("PATH") == "fixture" &&
+        original.contains("no_proxy"), "isolated proxy override");
+  for (const auto &bad : {"ftp://localhost:21", "http://:8080",
+                          "http://localhost:0", "http://localhost:8080/path",
+                          "http://localhost:8080?secret", "http://localhost",
+                          "https://localhost:443"})
+    check(!extractorEnvironment(original, bad), "reject invalid or unsupported proxy");
+  const auto child = runBoundedProcess(self, {"proxy"}, steady_clock::now()+seconds(2),
+                                        1024, 128, [] { return false; }, *scoped);
+  check(child.state == ProcessState::Exited && child.exitCode == 0 &&
+        child.output == "socks5://127.0.0.1:1080", "actual scoped child environment");
   auto ok = run("ok");
   check(ok.state == ProcessState::Exited && ok.exitCode == 0 && ok.output == "ok",
         "successful child");

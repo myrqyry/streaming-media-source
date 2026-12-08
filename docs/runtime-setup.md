@@ -87,3 +87,31 @@ rollback apply only to the Linux x86_64 bundled-runtime configuration.
 If the engine is missing, verify filenames, permissions, architecture and
 that both files are directly inside the opened folder. If playback fails,
 check the current official yt-dlp release and try again.
+
+## Optional extractor-only proxy
+
+Set `STREAMING_MEDIA_EXTRACTOR_PROXY` in the environment of the OBS (or
+embedded libobs host) process before launch, for example
+`http://127.0.0.1:8080` or `socks5h://127.0.0.1:1080`. An explicit port
+is required; supported schemes are HTTP, SOCKS5 and SOCKS5H.
+Unset or empty preserves the normal inherited environment.
+
+This setting applies to yt-dlp subprocesses for source resolution,
+playlist import, provider metadata and bounded TikTok downloads.
+It overrides inherited HTTP/HTTPS proxy and bypass variables for those
+children only. It does not change OBS's environment, store credentials
+in scenes, or put proxy addresses in extractor command-line arguments.
+Invalid values stop the affected extractor operation. A 407 response
+is reported as a fixed proxy authentication error.
+
+**This is not a whole-playback proxy.** Qt rendition probes, direct
+thumbnail/API requests, runtime updates and FFmpeg playback retain their
+existing network routes. Do not use this setting as a network isolation
+or privacy boundary. No proxy daemon is bundled or started.
+
+Linux isolated smoke with installed yt-dlp and a matching OBS runtime:
+```sh
+python3 tests/extractor-proxy-smoke.py build/obs-youtube-smoke build/obs-streaming-media.so
+```
+The fixtures reject connections locally to prove actual HTTP CONNECT
+and SOCKS5H routing and a terminal, sanitized source error.

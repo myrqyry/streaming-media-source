@@ -170,6 +170,9 @@ MediaRuntime selectMediaRuntime(const QString &bundle, const QString &managed,
 ExtractorFailure classifyExtractorFailure(const QByteArray &stderrText) {
   const auto error = stderrText.toLower();
   auto has = [&](const char *pattern) { return error.contains(pattern); };
+  if (has("proxy authentication required") || has("http error 407") ||
+      has("407 proxy"))
+    return {"Media extractor proxy requires authentication (407)", false};
   if (has("http error 429") || has("too many requests"))
     return {"Media provider rate limited requests (429); retry later", false};
   if (has("sign in") || has("login required") || has("authentication required") ||

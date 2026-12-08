@@ -41,6 +41,8 @@ int main(int argc, char **argv) {
   auto temporary = classifyExtractorFailure("ERROR: HTTP Error 503: Service Unavailable https://example.invalid/?token=SECRET");
   check(temporary.retryable && temporary.message.contains("503") &&
         !temporary.message.contains("SECRET") && !temporary.message.contains("http"), "safe transient diagnostic");
+  auto proxyAuth = classifyExtractorFailure("ERROR: Tunnel connection failed: 407 Proxy Authentication Required PRIVATE_FIXTURE");
+  check(!proxyAuth.retryable && proxyAuth.message == "Media extractor proxy requires authentication (407)", "distinct safe proxy authentication diagnostic");
   auto limited = classifyExtractorFailure("ERROR: HTTP Error 429: Too Many Requests");
   check(!limited.retryable && limited.message.contains("429"), "do not hammer rate limits");
   check(!classifyExtractorFailure("ERROR: This video is private").retryable, "private video is terminal");

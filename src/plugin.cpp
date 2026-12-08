@@ -10,6 +10,7 @@
 #include "media-recovery.hpp"
 #include "playback-health.hpp"
 #include "media-runtime.hpp"
+#include "extractor-proxy.hpp"
 #include "playlist-import.hpp"
 #include "playlist-metadata.hpp"
 #include "preview-frame.hpp"
@@ -360,6 +361,12 @@ struct Source {
                        const QByteArray &metadata) {
     Media m;
     m.error = "No reachable public TikTok MP4; temporary download unavailable";
+    const auto environment = extractorEnvironment();
+    if (!environment) {
+      m.error = extractorProxyError;
+      m.retryResolution = false;
+      return m;
+    }
     auto root = QJsonDocument::fromJson(metadata).object();
     auto canonical = canonicalProviderUrl(r.url);
     if (root.value("id").toString() != canonical.section('/', -1))
@@ -379,6 +386,7 @@ struct Source {
         return m;
       auto path = cache->filePath("clip.mp4");
       QProcess downloader;
+      downloader.setProcessEnvironment(*environment);
       downloader.setProgram(engine.extractor);
       downloader.setArguments({"--ignore-config",
                                "--no-playlist",
@@ -452,6 +460,12 @@ struct Source {
       m.retryResolution = false;
       return m;
     }
+    const auto environment = extractorEnvironment();
+    if (!environment) {
+      m.error = extractorProxyError;
+      m.retryResolution = false;
+      return m;
+    }
     QStringList args = {"--ignore-config",
                         "--no-playlist",
                         "--no-warnings",
@@ -479,7 +493,7 @@ struct Source {
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
     auto run = runBoundedProcess(engine.extractor, args, deadline,
                                  16 * 1024 * 1024, 64 * 1024,
-                                 [&] { return closing || epoch != r.id; });
+                                 [&] { return closing || epoch != r.id; }, *environment);
     if (run.state == ProcessState::StartFailed) {
       m.error = "Cannot launch yt-dlp";
       m.retryResolution = false;
