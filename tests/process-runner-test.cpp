@@ -28,6 +28,9 @@ int main(int argc, char **argv) {
       std::fwrite(value.constData(), 1, value.size(), stdout);
       if (qEnvironmentVariableIsSet("no_proxy"))
         return 9;
+      // The subprocess fixture must retain real runtime search paths.
+      if (qgetenv("PATH") == "fixture" || qgetenv("STREAMING_TEST_RUNTIME_MARKER") != "retained")
+        return 10;
     } else if (mode == "sleep") {
       std::this_thread::sleep_for(seconds(10));
     } else {
@@ -57,8 +60,19 @@ int main(int argc, char **argv) {
                           "http://localhost:8080?secret", "http://localhost",
                           "https://localhost:443"})
     check(!extractorEnvironment(original, bad), "reject invalid or unsupported proxy");
+  // Keep the synthetic environment above for exact transformation tests,
+  // but launch a real dynamically linked executable with the runtime's
+  // inherited environment (not a fictitious PATH). Windows needs Qt DLLs.
+  auto runtime = QProcessEnvironment::systemEnvironment();
+  runtime.insert("STREAMING_TEST_RUNTIME_MARKER", "retained");
+  runtime.insert("no_proxy", "*");
+  const auto childEnv = extractorEnvironment(runtime, "socks5://127.0.0.1:1080");
+  check(childEnv && childEnv->value("PATH") == runtime.value("PATH") &&
+        runtime.contains("no_proxy"), "preserve runtime environment");
   const auto child = runBoundedProcess(self, {"proxy"}, steady_clock::now()+seconds(2),
-                                        1024, 128, [] { return false; }, *scoped);
+                                        1024, 128, [] { return false; }, *childEnv);
+  if (child.state != ProcessState::Exited || child.exitCode != 0)
+    std::fprintf(stderr, "Child state=%d exit=%d\n", int(child.state), child.exitCode);
   check(child.state == ProcessState::Exited && child.exitCode == 0 &&
         child.output == "socks5://127.0.0.1:1080", "actual scoped child environment");
   QProcessEnvironment routeEnv;
