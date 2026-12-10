@@ -242,3 +242,5 @@ failed, or errored reports. Full hosted packaging requires a new run.
 ## Corresponding source candidates
 
 The shared qualification workflow creates a separate source archive on Linux OBS 32.2.0, with the matching native package payload manifest. The archive is exported from the exact clean committed tree, not the working directory. Agent guidance and workspace continuity files are excluded; build/install scripts, source, tests and notices remain. The export contract checks file inventory, executable modes and exact Git blob contents. No bundled runtime executables or automatic publication. Redistribution review remains required.
+
+Use the manually dispatched **Audit release candidate** action to verify the exact successful workflow run and source revision. **Prepare release draft** is an explicit redistribution-reviewed draft-only action. The version must match the project's metadata; publication remains separate.
