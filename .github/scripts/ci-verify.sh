@@ -37,6 +37,7 @@ else
 fi
 python "$root/.github/scripts/test-ci-adapter.py"
 python "$root/.github/scripts/test-native-caller.py"
+python "$root/.github/scripts/test-source-export.py"
 python "$root/.github/scripts/test-readme-links.py"
 python "$root/.github/scripts/check_readme_links.py" "$root/README.md"
 if [[ "$TARGET" == linux-x86_64 ]]; then

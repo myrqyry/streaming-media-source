@@ -15,20 +15,23 @@ concurrency:
 
 jobs:
   build:
-    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@d7d358f6f1adc0928e00ccf5b3e1f88728d0ad9e
+    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@d03a43aa4a574b2ddd35f0e57e7946f7794780c9
     with:
       module: obs-streaming-media
       package-name: streaming-media-source
       profile: full
       driver: caller
-      engine-revision: d7d358f6f1adc0928e00ccf5b3e1f88728d0ad9e
+      engine-revision: d03a43aa4a574b2ddd35f0e57e7946f7794780c9
       minimum-tests: 12
       native-minimum-tests: 11
-      required-engine-capabilities: catalog-v1,inspect-module-v1,archive-audit-v1
+      source-package: true
+      verify-source-payload: true
+      required-engine-capabilities: catalog-v1,inspect-module-v1,archive-audit-v1,source-payload-audit-v1
       retry-safe-engine-artifacts: true
       retry-safe-artifacts: true
       required-paths: |
         .github/scripts/ci-native.py
+        .github/scripts/test-source-export.py
         .github/scripts/test-native-caller.py
         .github/scripts/test-ci-adapter.py
         LICENSE

@@ -7,6 +7,7 @@ import native_sdk as sdk
 import native_ctest
 
 MODULE = "obs-streaming-media"
+SOURCE_PACKAGE = True
 # Consumed by shared native_caller.py on Windows/macOS; Linux uses 60s.
 NATIVE_TEST_TIMEOUT = 90
 WEBSOCKET_REVISIONS = {"32.2.0": "1ef34bf48110c2a18184e50e41cd0b1a855e2147",

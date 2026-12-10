@@ -1,6 +1,6 @@
 # Shared CI qualification candidate
 
-The OBS32/33 eight-target matrix now pins shared engine `d7d358f`. It owns
+The OBS32/33 eight-target matrix now pins shared engine `d03a43a`. It owns
 SDK acquisition, native build, named CTests, architecture checks, staging
 and archive readback. Streaming Media Source owns its exact WebSocket
 header pins, four required license notices and Linux image-runtime test.
@@ -238,3 +238,7 @@ The native verifier now honors the shared `MINIMUM_TESTS` environment
 value (or explicit `--minimum-tests`), defaulting to 10 for direct runs.
 It permits additional passing cases but rejects incomplete or skipped,
 failed, or errored reports. Full hosted packaging requires a new run.
+
+## Corresponding source candidates
+
+The shared qualification workflow creates a separate source archive on Linux OBS 32.2.0, with the matching native package payload manifest. The archive is exported from the exact clean committed tree, not the working directory. Agent guidance and workspace continuity files are excluded; build/install scripts, source, tests and notices remain. The export contract checks file inventory, executable modes and exact Git blob contents. No bundled runtime executables or automatic publication. Redistribution review remains required.
