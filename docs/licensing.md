@@ -146,12 +146,37 @@ patch lists and sizes are recorded in
 for release preparation, not hosted as a public offer yet.
 
 The Linux hosted recipes use distribution-provided Qt packages on Ubuntu
-24.04 for OBS 32 and Ubuntu 26.04 for OBS 33. Do not substitute these
-Windows/macOS Qt sources for the actual Linux source package versions.
+24.04 for OBS 32 and Ubuntu 26.04 for OBS 33. The successful
+[hosted run 48935652892](https://github.com/myrqyry/streaming-media-source/actions/runs/48935652892)
+at `043167885e022a1cef9b45adc911cbf0c439adeb` provides actual Linux
+package versions in its installation logs:
+
+| Hosted target | Qt Base source package | Qt SVG source package |
+| --- | --- | --- |
+| Ubuntu 24.04 / OBS 32.2.0 | `qt6-base 6.4.2+dfsg-21.1build5` | `qt6-svg 6.4.2-4ubuntu3` |
+| Ubuntu 26.04 / OBS 33.0.3 | `qt6-base 6.10.2+dfsg-7` | `qt6-svg 6.10.2-2` |
+
+All four exact source packages, including their .dsc, upstream tarballs
+and Debian packaging/patch tarballs, have been retrieved from the
+Launchpad publication records. Each member was checked against the
+retrieved .dsc SHA-256 and size. Independent verification of the .dsc
+signatures was not performed. URLs, hashes and observed artifact
+identities are retained in `third-party/hosted-artifact-review.json`.
+All eight hosted native jobs passed (17 tests per Linux target and
+16 per Windows/macOS target). All eight module-only archives and the
+99-file exact Git source export were downloaded and checksum-verified;
+the binaries contain the four expected notices, with Windows CRLF
+conversion only, and no bundled runtime executables. This review is
+not proof of complete transitive corresponding source or native
+cross-platform playback.
+
+Do not substitute Windows/macOS Qt sources for the actual Linux
+source package versions.
 The Qt recipes also build additional modules; these two module archives
 are not a complete inventory of transitive linked dependency source.
-The declared pins and verified source files are not evidence that a new
-hosted build has used them successfully. Archive or maintain equivalent access to the
+The declared Windows/macOS Qt pins describe the build recipes; the
+successful hosted run and downloaded package receipts establish build
+qualification, not an independently exhaustive dependency inventory. Archive or maintain equivalent access to the
 actual covered OBS and Qt sources (including relevant patches and
 interface headers), not merely the dependency binary release. For
 Linux distribution packages, record exact source package names and

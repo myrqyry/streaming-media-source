@@ -1,0 +1,355 @@
+{
+  "schema": 1,
+  "scope": "Hosted module-only artifact and directly linked Qt source review; not complete corresponding-source certification",
+  "run_id": 48935652892,
+  "attempt": 1,
+  "project_revision": "043167885e022a1cef9b45adc911cbf0c439adeb",
+  "engine_revision": "d03a43aa4a574b2ddd35f0e57e7946f7794780c9",
+  "matrix": {
+    "linux-x86_64": {
+      "32.2.0": 17,
+      "33.0.3": 17
+    },
+    "windows-x64": {
+      "32.2.0": 16,
+      "33.0.3": 16
+    },
+    "macos-x86_64": {
+      "32.2.0": 16,
+      "33.0.3": 16
+    },
+    "macos-arm64": {
+      "32.2.0": 16,
+      "33.0.3": 16
+    }
+  },
+  "source_export_files": 99,
+  "archives": [
+    {
+      "artifact": "streaming-media-source-linux-x86_64-obs32.2.0-test",
+      "archive": "streaming-media-source-linux-x86_64-obs32.2.0-test.tar.gz",
+      "sha256": "6c8b81f3f83ca1851dc51d16158b863babb96afc14d842927b83a277cd298c6c",
+      "files": [
+        "obs-streaming-media/bin/64bit/obs-streaming-media.so",
+        "obs-streaming-media/data/licenses/LICENSE",
+        "obs-streaming-media/data/licenses/MINGCUTE-LICENSE.txt",
+        "obs-streaming-media/data/licenses/MINGCUTE-NOTICE.md",
+        "obs-streaming-media/data/licenses/licensing.md"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-linux-x86_64-obs33.0.3-test",
+      "archive": "streaming-media-source-linux-x86_64-obs33.0.3-test.tar.gz",
+      "sha256": "21feb60c32affe3e4d14898621ddd190592a5d95446d6f5a4d5689790c1b51e9",
+      "files": [
+        "obs-streaming-media/data/licenses/LICENSE",
+        "obs-streaming-media/data/licenses/MINGCUTE-LICENSE.txt",
+        "obs-streaming-media/data/licenses/MINGCUTE-NOTICE.md",
+        "obs-streaming-media/data/licenses/licensing.md",
+        "obs-streaming-media/obs-streaming-media.so"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-macos-arm64-obs32.2.0-test",
+      "archive": "streaming-media-source-macos-arm64-obs32.2.0-test.zip",
+      "sha256": "b7561cd9287e8e2ac536a3d094d342e376c25879735fe5062f3c23e85b4226d0",
+      "files": [
+        "obs-streaming-media.plugin/Contents/Info.plist",
+        "obs-streaming-media.plugin/Contents/MacOS/obs-streaming-media",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/LICENSE",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/MINGCUTE-LICENSE.txt",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/MINGCUTE-NOTICE.md",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/licensing.md",
+        "obs-streaming-media.plugin/Contents/_CodeSignature/CodeResources"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-macos-arm64-obs33.0.3-test",
+      "archive": "streaming-media-source-macos-arm64-obs33.0.3-test.zip",
+      "sha256": "4690077053e865910d3d49e3285251fd7a765723eb7b763f982da64f3f958820",
+      "files": [
+        "obs-streaming-media.plugin/Contents/Info.plist",
+        "obs-streaming-media.plugin/Contents/MacOS/obs-streaming-media",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/LICENSE",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/MINGCUTE-LICENSE.txt",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/MINGCUTE-NOTICE.md",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/licensing.md",
+        "obs-streaming-media.plugin/Contents/_CodeSignature/CodeResources"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-macos-x86_64-obs32.2.0-test",
+      "archive": "streaming-media-source-macos-x86_64-obs32.2.0-test.zip",
+      "sha256": "0aa38bcd9294355fcbc6f139a58dee247a3bf6bb21ec48cb7e5b3bc846a07361",
+      "files": [
+        "obs-streaming-media.plugin/Contents/Info.plist",
+        "obs-streaming-media.plugin/Contents/MacOS/obs-streaming-media",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/LICENSE",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/MINGCUTE-LICENSE.txt",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/MINGCUTE-NOTICE.md",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/licensing.md",
+        "obs-streaming-media.plugin/Contents/_CodeSignature/CodeResources"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-macos-x86_64-obs33.0.3-test",
+      "archive": "streaming-media-source-macos-x86_64-obs33.0.3-test.zip",
+      "sha256": "3b3c169939c1254f0ee111ad9ac84e3e7bb9064e2abc092b5d8db861b882de8b",
+      "files": [
+        "obs-streaming-media.plugin/Contents/Info.plist",
+        "obs-streaming-media.plugin/Contents/MacOS/obs-streaming-media",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/LICENSE",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/MINGCUTE-LICENSE.txt",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/MINGCUTE-NOTICE.md",
+        "obs-streaming-media.plugin/Contents/Resources/licenses/licensing.md",
+        "obs-streaming-media.plugin/Contents/_CodeSignature/CodeResources"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-source",
+      "archive": "streaming-media-source-source.tar.gz",
+      "sha256": "37311c40394c8001a8ea13dbb19c607afb8d8ffdbc583db3ba6384bf6976ec01",
+      "files": [
+        "streaming-media-source/.gitattributes",
+        "streaming-media-source/.github/ISSUE_TEMPLATE/bug_report.yml",
+        "streaming-media-source/.github/scripts/check_readme_links.py",
+        "streaming-media-source/.github/scripts/ci-native.py",
+        "streaming-media-source/.github/scripts/ci-verify.sh",
+        "streaming-media-source/.github/scripts/test-ci-adapter.py",
+        "streaming-media-source/.github/scripts/test-native-caller.py",
+        "streaming-media-source/.github/scripts/test-readme-links.py",
+        "streaming-media-source/.github/scripts/test-source-export.py",
+        "streaming-media-source/.github/workflows/ci.yml",
+        "streaming-media-source/.github/workflows/release-audit.yml",
+        "streaming-media-source/.github/workflows/release-draft.yml",
+        "streaming-media-source/.gitignore",
+        "streaming-media-source/CHANGELOG.md",
+        "streaming-media-source/CMakeLists.txt",
+        "streaming-media-source/LICENSE",
+        "streaming-media-source/MINGCUTE-LICENSE.txt",
+        "streaming-media-source/MINGCUTE-NOTICE.md",
+        "streaming-media-source/README.md",
+        "streaming-media-source/RELEASE_CHECKLIST.md",
+        "streaming-media-source/cmake/PluginInfo.plist.in",
+        "streaming-media-source/docs/architecture.md",
+        "streaming-media-source/docs/build-install.md",
+        "streaming-media-source/docs/ci.md",
+        "streaming-media-source/docs/licensing.md",
+        "streaming-media-source/docs/playback.md",
+        "streaming-media-source/docs/providers.md",
+        "streaming-media-source/docs/runtime-setup.md",
+        "streaming-media-source/docs/streaming-audio-dock.png",
+        "streaming-media-source/docs/streaming-media-dock.png",
+        "streaming-media-source/docs/websocket.md",
+        "streaming-media-source/scripts/obs-hang-debug.sh",
+        "streaming-media-source/scripts/prepare-runtime.py",
+        "streaming-media-source/scripts/verify-initial-recovery.sh",
+        "streaming-media-source/src/async-image-source.cpp",
+        "streaming-media-source/src/async-image-source.hpp",
+        "streaming-media-source/src/audio-handoff.hpp",
+        "streaming-media-source/src/extractor-proxy.hpp",
+        "streaming-media-source/src/indexed-seek.hpp",
+        "streaming-media-source/src/lookahead.hpp",
+        "streaming-media-source/src/media-dock.cpp",
+        "streaming-media-source/src/media-dock.hpp",
+        "streaming-media-source/src/media-queue.cpp",
+        "streaming-media-source/src/media-queue.hpp",
+        "streaming-media-source/src/media-recovery.hpp",
+        "streaming-media-source/src/media-runtime.cpp",
+        "streaming-media-source/src/media-runtime.hpp",
+        "streaming-media-source/src/media-websocket.cpp",
+        "streaming-media-source/src/media-websocket.hpp",
+        "streaming-media-source/src/mingcute-icons.hpp",
+        "streaming-media-source/src/owned-media-temp.hpp",
+        "streaming-media-source/src/playback-health.hpp",
+        "streaming-media-source/src/playback-proxy.hpp",
+        "streaming-media-source/src/playlist-import.cpp",
+        "streaming-media-source/src/playlist-import.hpp",
+        "streaming-media-source/src/playlist-metadata.cpp",
+        "streaming-media-source/src/playlist-metadata.hpp",
+        "streaming-media-source/src/playlist-server.hpp",
+        "streaming-media-source/src/plugin.cpp",
+        "streaming-media-source/src/preview-frame.hpp",
+        "streaming-media-source/src/process-runner.hpp",
+        "streaming-media-source/src/resolver.cpp",
+        "streaming-media-source/src/resolver.hpp",
+        "streaming-media-source/src/resume-bookmark.hpp",
+        "streaming-media-source/src/runtime-update.cpp",
+        "streaming-media-source/src/runtime-update.hpp",
+        "streaming-media-source/src/runtime/asset-worker.hpp",
+        "streaming-media-source/src/runtime/origin.json",
+        "streaming-media-source/src/runtime/weighted-handoff.hpp",
+        "streaming-media-source/src/thumbnail-assets.hpp",
+        "streaming-media-source/tests/async-image-source-test.cpp",
+        "streaming-media-source/tests/audio-handoff-test.cpp",
+        "streaming-media-source/tests/clock-fault.cpp",
+        "streaming-media-source/tests/core-queue-test.cpp",
+        "streaming-media-source/tests/dock-theme-test.cpp",
+        "streaming-media-source/tests/extractor-proxy-smoke.py",
+        "streaming-media-source/tests/indexed-seek-test.cpp",
+        "streaming-media-source/tests/lookahead-test.cpp",
+        "streaming-media-source/tests/obs-youtube-smoke.cpp",
+        "streaming-media-source/tests/owned-temp-test.cpp",
+        "streaming-media-source/tests/playback-proxy-smoke.py",
+        "streaming-media-source/tests/playlist-drag-smoke.py",
+        "streaming-media-source/tests/playlist-import-test.cpp",
+        "streaming-media-source/tests/playlist-server-test.cpp",
+        "streaming-media-source/tests/playlist-test.cpp",
+        "streaming-media-source/tests/process-runner-test.cpp",
+        "streaming-media-source/tests/provider-registry-test.cpp",
+        "streaming-media-source/tests/queue-test.cpp",
+        "streaming-media-source/tests/recovery-test.cpp",
+        "streaming-media-source/tests/resolver-test.cpp",
+        "streaming-media-source/tests/resume-bookmark-test.cpp",
+        "streaming-media-source/tests/runtime-test.cpp",
+        "streaming-media-source/tests/runtime-update-test.cpp",
+        "streaming-media-source/tests/websocket-smoke.py",
+        "streaming-media-source/third-party/README.md",
+        "streaming-media-source/third-party/deno-LICENSE.md",
+        "streaming-media-source/third-party/hosted-source-pins.json",
+        "streaming-media-source/third-party/yt-dlp-LICENSE.txt",
+        "streaming-media-source/third-party/yt-dlp-THIRD_PARTY_LICENSES.txt"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-windows-x64-obs32.2.0-test",
+      "archive": "streaming-media-source-windows-x64-obs32.2.0-test.zip",
+      "sha256": "c5c0a6f9a1f8baea20ffb30e2dcd4ac408eef5463c19e19e1856eea280a1dc51",
+      "files": [
+        "obs-streaming-media/bin/64bit/obs-streaming-media.dll",
+        "obs-streaming-media/data/licenses/LICENSE",
+        "obs-streaming-media/data/licenses/MINGCUTE-LICENSE.txt",
+        "obs-streaming-media/data/licenses/MINGCUTE-NOTICE.md",
+        "obs-streaming-media/data/licenses/licensing.md"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-windows-x64-obs33.0.3-test",
+      "archive": "streaming-media-source-windows-x64-obs33.0.3-test.zip",
+      "sha256": "bf411daf947d9ad8c18e0deab7778dc683a3e09c9b8a10bf90d9055ac4d8d901",
+      "files": [
+        "obs-streaming-media/data/licenses/LICENSE",
+        "obs-streaming-media/data/licenses/MINGCUTE-LICENSE.txt",
+        "obs-streaming-media/data/licenses/MINGCUTE-NOTICE.md",
+        "obs-streaming-media/data/licenses/licensing.md",
+        "obs-streaming-media/obs-streaming-media.dll"
+      ]
+    }
+  ],
+  "linux_qt_sources": {
+    "scope": "exact Launchpad source packages with member hashes checked against retrieved dsc; independent dsc signature verification not performed",
+    "packages": [
+      {
+        "series": "noble",
+        "source": "qt6-base",
+        "version": "6.4.2+dfsg-21.1build5",
+        "files": [
+          {
+            "file": "qt6-base_6.4.2+dfsg-21.1build5.dsc",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-base/6.4.2+dfsg-21.1build5/qt6-base_6.4.2+dfsg-21.1build5.dsc",
+            "sha256": "a98b1b5a431df1c6e531f0abdc57b850f4b6da2dc6781e34953f0fc28f4e4c16",
+            "bytes": 5316
+          },
+          {
+            "file": "qt6-base_6.4.2+dfsg.orig.tar.xz",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-base/6.4.2+dfsg-21.1build5/qt6-base_6.4.2+dfsg.orig.tar.xz",
+            "sha256": "4f14b89a9463a540fd84a6718b8519a2297119b454ef547721015a9e9019ae9e",
+            "bytes": 45943692
+          },
+          {
+            "file": "qt6-base_6.4.2+dfsg-21.1build5.debian.tar.xz",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-base/6.4.2+dfsg-21.1build5/qt6-base_6.4.2+dfsg-21.1build5.debian.tar.xz",
+            "sha256": "80dcad2d79766b9dabe69b507f4622e7225be34d2c0ca6bdab77791f720f21fd",
+            "bytes": 191848
+          }
+        ],
+        "status": "verified_against_launchpad_dsc"
+      },
+      {
+        "series": "noble",
+        "source": "qt6-svg",
+        "version": "6.4.2-4ubuntu3",
+        "files": [
+          {
+            "file": "qt6-svg_6.4.2-4ubuntu3.dsc",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-svg/6.4.2-4ubuntu3/qt6-svg_6.4.2-4ubuntu3.dsc",
+            "sha256": "742380e234256adf7fd1184511e520a4edd01b6cf1e14e75e1531fe5cf374076",
+            "bytes": 2728
+          },
+          {
+            "file": "qt6-svg_6.4.2.orig.tar.xz",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-svg/6.4.2-4ubuntu3/qt6-svg_6.4.2.orig.tar.xz",
+            "sha256": "b746af3cb1793621d8ed7eae38d9ad5a15541dc2742031069f2ae3fe87590314",
+            "bytes": 1726708
+          },
+          {
+            "file": "qt6-svg_6.4.2-4ubuntu3.debian.tar.xz",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-svg/6.4.2-4ubuntu3/qt6-svg_6.4.2-4ubuntu3.debian.tar.xz",
+            "sha256": "bee1e40e279fcb1ef8c8ef140ac7d2967cda7615e7031a7cb4ed9905fee61d31",
+            "bytes": 10260
+          }
+        ],
+        "status": "verified_against_launchpad_dsc"
+      },
+      {
+        "series": "resolute",
+        "source": "qt6-base",
+        "version": "6.10.2+dfsg-7",
+        "files": [
+          {
+            "file": "qt6-base_6.10.2+dfsg-7.dsc",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-base/6.10.2+dfsg-7/qt6-base_6.10.2+dfsg-7.dsc",
+            "sha256": "002cf6224c7569157884020e2575fbdb5588fe6558568ff791d64a1f99d1efc9",
+            "bytes": 5686
+          },
+          {
+            "file": "qt6-base_6.10.2+dfsg.orig.tar.xz",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-base/6.10.2+dfsg-7/qt6-base_6.10.2+dfsg.orig.tar.xz",
+            "sha256": "b5f8b150b1f0dd8a3ec51764cfd7817562f6b543b5f37dc5cab7c7f1823d313d",
+            "bytes": 48516624
+          },
+          {
+            "file": "qt6-base_6.10.2+dfsg-7.debian.tar.xz",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-base/6.10.2+dfsg-7/qt6-base_6.10.2+dfsg-7.debian.tar.xz",
+            "sha256": "5071476712a4e641cbb730efb92c59bd9a15bf5be9f953ce114b99e4f8cfa758",
+            "bytes": 205464
+          }
+        ],
+        "status": "verified_against_launchpad_dsc"
+      },
+      {
+        "series": "resolute",
+        "source": "qt6-svg",
+        "version": "6.10.2-2",
+        "files": [
+          {
+            "file": "qt6-svg_6.10.2-2.dsc",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-svg/6.10.2-2/qt6-svg_6.10.2-2.dsc",
+            "sha256": "e19a040cb907ce8214d744417eade590fffbed29792ede553e4e0495aba92918",
+            "bytes": 2660
+          },
+          {
+            "file": "qt6-svg_6.10.2.orig.tar.xz",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-svg/6.10.2-2/qt6-svg_6.10.2.orig.tar.xz",
+            "sha256": "f07ff80f38caf235187200345392ca7479445ddf49a36c3694cd52a735dad6e1",
+            "bytes": 2614740
+          },
+          {
+            "file": "qt6-svg_6.10.2-2.debian.tar.xz",
+            "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/qt6-svg/6.10.2-2/qt6-svg_6.10.2-2.debian.tar.xz",
+            "sha256": "c92146e755e12465ea2a032b53381a7be52cbdf5a497444360d9577e72af8d26",
+            "bytes": 8620
+          }
+        ],
+        "status": "verified_against_launchpad_dsc"
+      }
+    ]
+  },
+  "notices": "All four notice files match committed source, with CRLF conversion on Windows only.",
+  "remaining": [
+    "Full transitive linked dependency/source/build-input inventory and maintained source offer for actual artifacts",
+    "Independent source descriptor signature verification not performed",
+    "Native host playback on Windows and macOS not qualified",
+    "Bundled runtime redistribution review separate"
+  ]
+}
