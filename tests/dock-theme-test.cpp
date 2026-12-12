@@ -13,6 +13,8 @@
 #include <QPushButton>
 #include <QComboBox>
 #include <QMessageBox>
+#include <QMenu>
+#include <QCryptographicHash>
 #include <QAbstractButton>
 #include <QFont>
 #include <QImage>
@@ -161,7 +163,9 @@ int main(int argc, char **argv) {
   check(dock->width() == 240 && thumb->width() <= 80 &&
             thumb->width() < widePreview,
         "compact thumbnail fits narrow dock");
-  if (!bundle.isEmpty() && !managed.isEmpty()) {
+  if (!runtimeUpdateBase(bundle, managed).isEmpty()) {
+    const auto base = runtimeUpdateBase(bundle, managed);
+    const auto updateRoot = runtimeUpdateRoot(bundle, managed);
     auto engine = dock->findChild<QLabel *>("media-engine-status");
     auto update = dock->findChild<QAction *>("media-engine-check");
     auto reset = dock->findChild<QAction *>("media-engine-reset");
@@ -179,8 +183,8 @@ int main(int argc, char **argv) {
     wait();
     check(engine->text().startsWith("Updated"),
           "official release downloaded and activated");
-    auto version = activeRuntimeVersion(managed);
-    auto path = preferredRuntimeExecutable(bundle, managed);
+    auto version = activeRuntimeVersion(updateRoot);
+    auto path = preferredRuntimeExecutable(base, updateRoot);
     check(!version.isEmpty() && QFileInfo(path).isExecutable(),
           "managed extractor selected");
     update->trigger();
@@ -188,7 +192,7 @@ int main(int argc, char **argv) {
     check(engine->text().startsWith("Media engine up to date"),
           "second check is a no-op");
     reset->trigger();
-    check(activeRuntimeVersion(managed).isEmpty() && QFileInfo(path).exists(),
+    check(activeRuntimeVersion(updateRoot).isEmpty() && QFileInfo(path).exists(),
           "rollback preserves immutable file");
     qInfo().noquote() << "ENGINE_ROLLBACK" << engine->text();
     update->trigger();
@@ -237,6 +241,23 @@ int main(int argc, char **argv) {
   check(setupStatus->text().contains("Deno: Found") &&
             dock->findChild<QLabel *>("media-engine-status")->text() == "User-installed engine",
         "complete manual pair selected without restart");
+  if(runtimeUpdatesSupported()){
+    auto*menu=dock->findChild<QToolButton*>("media-engine-menu")->menu();
+    auto*update=dock->findChild<QAction*>("media-engine-check");
+    auto*reset=dock->findChild<QAction*>("media-engine-reset");
+    check(menu&&update&&reset,"manual update actions");
+    QMetaObject::invokeMethod(menu,"aboutToShow",Qt::DirectConnection);
+    check(update->isEnabled()&&!reset->isEnabled(),"manual complete pair can update");
+    const auto managedRoot=runtimeUpdateRoot({},setupRoot);
+    const QByteArray bytes="verified fixture";
+    const RuntimeRelease release{"2026.12.1",QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex(),bytes.size(),{}};
+    check(installVerifiedRuntime(managedRoot,release,bytes),"fixture managed activation");
+    QMetaObject::invokeMethod(menu,"aboutToShow",Qt::DirectConnection);
+    check(reset->isEnabled()&&dock->findChild<QLabel*>("media-engine-status")->text()=="Updated · 2026.12.1","manual updated status");
+    const auto active=activeRuntimeExecutable(managedRoot);
+    reset->trigger();
+    check(activeRuntimeVersion(managedRoot).isEmpty()&&QFileInfo::exists(active)&&dock->findChild<QLabel*>("media-engine-status")->text()=="User-installed engine","manual UI rollback retains bytes");
+  }
   dock.reset();
   // Use actual dock clicks and a controllable OBS source. Two clicks in
   // one polling interval must not send the same pause command twice.

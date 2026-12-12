@@ -52,13 +52,16 @@ official upstream executables using the dock links and places them in a
 private writable runtime directory. See the
 [runtime setup guide](https://github.com/myrqyry/streaming-media-source/blob/master/docs/runtime-setup.md).
 The user verifies the downloaded files against published checksums. No
-system PATH changes are required. The plugin does not download or
-redistribute these files on the user's behalf in this mode.
+system PATH changes are required. Initial manual setup does not download or
+redistribute these files on the user's behalf.
 
 Automatic first-run provisioning remains optional future work. The
-existing updater remains specific to Linux x86_64 bundled installations.
-Windows and macOS asset instructions are prepared; native builds remain
-unqualified. The existing
+explicit opt-in managed updater downloads the extractor directly from
+the official upstream release for complete bundled or manual pairs on
+Linux x86_64, Windows x64 and macOS Intel/Apple Silicon. It does not host
+or redistribute upstream binaries, replace Deno, or modify system tools.
+Linux update execution is qualified; Windows/macOS updater execution
+remains unqualified. The existing
 bundled archive is a local development/testing artifact, not a cleared
 public distribution. If we later host bundled third-party executables,
 first satisfy their exact corresponding-source and dependency-notice

@@ -157,19 +157,26 @@ MediaRuntime selectMediaRuntime(const QString &bundle, const QString &managed,
                                 const QStringList &paths, bool systemFallback) {
   auto engine = findMediaRuntime(bundle, {}, false);
   if (engine.ready()) {
-#if defined(Q_OS_LINUX) && defined(Q_PROCESSOR_X86_64)
-    auto updated = preferredRuntimeExecutable(bundle, managed);
+    auto updated = runtimeUpdatesSupported()
+        ? preferredRuntimeExecutable(bundle, managed) : QString{};
     if (!updated.isEmpty() && updated != engine.extractor) {
       engine.extractor = updated;
       engine.updated = true;
     }
-#endif
     return engine;
   }
   engine = findMediaRuntime(manualRuntimeDirectory(managed), {}, false);
   if (engine.ready()) {
     engine.bundled = false;
     engine.userProvided = true;
+    if (runtimeUpdatesSupported()) {
+      auto updated = preferredRuntimeExecutable(manualRuntimeDirectory(managed),
+                                              runtimeUpdateRoot(bundle, managed));
+      if (!updated.isEmpty() && updated != engine.extractor) {
+        engine.extractor = updated;
+        engine.updated = true;
+      }
+    }
     return engine;
   }
   return findMediaRuntime({}, paths, systemFallback);

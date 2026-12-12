@@ -4,6 +4,11 @@
 #include <QUrl>
 #include <functional>
 #include <optional>
+enum class RuntimePlatform { Unsupported, LinuxX64, WindowsX64, MacOS };
+RuntimePlatform nativeRuntimePlatform();
+bool runtimeUpdatesSupported();
+QString runtimeUpdateBase(const QString &bundle, const QString &managed);
+QString runtimeUpdateRoot(const QString &bundle, const QString &managed);
 struct RuntimeRelease {
   QString version;
   QByteArray sha;
@@ -12,7 +17,8 @@ struct RuntimeRelease {
 };
 bool newerRuntime(const QString &candidate, const QString &current);
 bool runtimeDownloadUrl(const QUrl &url);
-std::optional<RuntimeRelease> parseRuntimeRelease(const QByteArray &json);
+std::optional<RuntimeRelease> parseRuntimeRelease(const QByteArray &json,
+    RuntimePlatform platform = nativeRuntimePlatform());
 QString activeRuntimeVersion(const QString &root);
 QString activeRuntimeExecutable(const QString &root);
 bool installVerifiedRuntime(const QString &root, const RuntimeRelease &release,

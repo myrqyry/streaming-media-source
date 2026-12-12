@@ -31,8 +31,31 @@ QString readSmall(const QString &path) {
     return {};
   return QString::fromUtf8(file.readAll()).trimmed();
 }
+QString executableName(const QString &name) {
+#ifdef Q_OS_WIN
+  return name + ".exe";
+#else
+  return name;
+#endif
+}
 QString versionPath(const QString &root, const QString &version) {
-  return QDir(root).filePath("yt-dlp-" + version);
+  return QDir(root).filePath(executableName("yt-dlp-" + version));
+}
+bool completePair(const QString &dir) {
+  if (dir.isEmpty()) return false;
+  for (const auto &name : {QString("yt-dlp"), QString("deno")}) {
+    QFileInfo file(QDir(dir).filePath(executableName(name)));
+    if (!file.isFile() || !file.isExecutable()) return false;
+  }
+  return true;
+}
+QString releaseAsset(RuntimePlatform platform) {
+  switch (platform) {
+  case RuntimePlatform::LinuxX64: return "yt-dlp_linux";
+  case RuntimePlatform::WindowsX64: return "yt-dlp.exe";
+  case RuntimePlatform::MacOS: return "yt-dlp_macos";
+  default: return {};
+  }
 }
 bool save(const QString &path, const QByteArray &bytes,
           bool executable = false) {
@@ -131,6 +154,31 @@ QString executableVersion(const QString &path,
              : QString{};
 }
 } // namespace
+RuntimePlatform nativeRuntimePlatform() {
+#if defined(Q_OS_LINUX) && defined(Q_PROCESSOR_X86_64)
+  return RuntimePlatform::LinuxX64;
+#elif defined(Q_OS_WIN) && defined(Q_PROCESSOR_X86_64)
+  return RuntimePlatform::WindowsX64;
+#elif defined(Q_OS_MACOS) && (defined(Q_PROCESSOR_X86_64) || defined(Q_PROCESSOR_ARM_64))
+  return RuntimePlatform::MacOS;
+#else
+  return RuntimePlatform::Unsupported;
+#endif
+}
+bool runtimeUpdatesSupported() {
+  return nativeRuntimePlatform() != RuntimePlatform::Unsupported;
+}
+QString runtimeUpdateBase(const QString &bundle, const QString &managed) {
+  if (!runtimeUpdatesSupported() || managed.isEmpty()) return {};
+  if (completePair(bundle)) return bundle;
+  const auto manual = QDir(managed).filePath("manual");
+  return completePair(manual) ? manual : QString{};
+}
+QString runtimeUpdateRoot(const QString &bundle, const QString &managed) {
+  const auto base = runtimeUpdateBase(bundle, managed);
+  if (base.isEmpty()) return {};
+  return base == bundle ? managed : QDir(managed).filePath("manual-updates");
+}
 bool newerRuntime(const QString &candidate, const QString &current) {
   return validVersion(candidate) && validVersion(current) &&
          QVersionNumber::compare(QVersionNumber::fromString(candidate),
@@ -144,7 +192,9 @@ bool runtimeDownloadUrl(const QUrl &u) {
           h == "release-assets.githubusercontent.com" ||
           h == "objects.githubusercontent.com");
 }
-std::optional<RuntimeRelease> parseRuntimeRelease(const QByteArray &json) {
+std::optional<RuntimeRelease> parseRuntimeRelease(const QByteArray &json, RuntimePlatform platform) {
+  const auto asset = releaseAsset(platform);
+  if (asset.isEmpty()) return {};
   if (json.size() > 1024 * 1024)
     return {};
   auto doc = QJsonDocument::fromJson(json);
@@ -157,13 +207,12 @@ std::optional<RuntimeRelease> parseRuntimeRelease(const QByteArray &json) {
     return {};
   for (auto entry : o.value("assets").toArray()) {
     auto a = entry.toObject();
-    if (a.value("name").toString() != "yt-dlp_linux")
+    if (a.value("name").toString() != asset)
       continue;
     auto d = a.value("digest").toString().toLatin1();
     auto size = a.value("size").toDouble();
-    auto url = QString("https://github.com/yt-dlp/yt-dlp/releases/download/%1/"
-                       "yt-dlp_linux")
-                   .arg(v);
+    auto url = QString("https://github.com/yt-dlp/yt-dlp/releases/download/%1/%2")
+                   .arg(v, asset);
     if (a.value("browser_download_url").toString() != url ||
         !d.startsWith("sha256:") || !validDigest(d.mid(7)) || size <= 0 ||
         size > maxAsset || std::floor(size) != size)
@@ -214,16 +263,15 @@ bool clearRuntimeOverride(const QString &root) {
   QFile f(QDir(root).filePath("active"));
   return !f.exists() || f.remove();
 }
-QString updateMediaRuntime(const QString &bundle, const QString &root,
+QString updateMediaRuntime(const QString &bundle, const QString &managed,
                            const std::function<bool()> &cancelled) {
-#if !defined(Q_OS_LINUX) || !defined(Q_PROCESSOR_X86_64)
-  return "Runtime updates currently support Linux x86_64 only";
-#endif
-  auto bundled = QDir(bundle).filePath("yt-dlp");
-  if (bundle.isEmpty() || root.isEmpty() ||
-      !QFileInfo(bundled).isExecutable() ||
-      !QFileInfo(QDir(bundle).filePath("deno")).isExecutable())
-    return "Install the bundled media engine first";
+  if (!runtimeUpdatesSupported())
+    return "Managed updates are unavailable on this platform";
+  const auto base = runtimeUpdateBase(bundle, managed);
+  const auto root = runtimeUpdateRoot(bundle, managed);
+  if (base.isEmpty() || root.isEmpty())
+    return "Install a complete bundled or manual media engine first";
+  auto bundled = QDir(base).filePath(executableName("yt-dlp"));
   if (!QDir().mkpath(root))
     return "Cannot create runtime directory";
   QLockFile lock(QDir(root).filePath("update.lock"));
@@ -232,7 +280,7 @@ QString updateMediaRuntime(const QString &bundle, const QString &root,
     return "Another runtime update is running";
   auto baseVersion = executableVersion(bundled, cancelled);
   if (baseVersion.isEmpty())
-    return "Bundled extractor version check failed";
+    return "Base extractor version check failed";
   auto managedVersion = activeRuntimeVersion(root);
   auto current =
       newerRuntime(managedVersion, baseVersion) ? managedVersion : baseVersion;
@@ -243,8 +291,16 @@ QString updateMediaRuntime(const QString &bundle, const QString &root,
     return "Update cancelled";
   if (!release)
     return "Could not verify latest stable release";
-  if (!newerRuntime(release->version, current))
+  if (!newerRuntime(release->version, current)) {
+    // A manual base may have changed since activation. Its actual version
+    // was just checked; retire only the marker, not the immutable binary.
+    if (!managedVersion.isEmpty() && !newerRuntime(managedVersion, baseVersion)) {
+      QFile marker(QDir(root).filePath("active"));
+      if (marker.exists() && !marker.remove())
+        return "Could not retire older managed extractor";
+    }
     return "Media engine up to date · " + current;
+  }
   auto bytes = get(release->url, release->size, 120, cancelled);
   if (cancelled())
     return "Update cancelled";
@@ -254,7 +310,7 @@ QString updateMediaRuntime(const QString &bundle, const QString &root,
   QTemporaryDir candidate(QDir(root).filePath(".candidate-XXXXXX"));
   if (!candidate.isValid())
     return "Cannot stage runtime";
-  auto path = QDir(candidate.path()).filePath("yt-dlp");
+  auto path = QDir(candidate.path()).filePath(executableName("yt-dlp"));
   if (!save(path, bytes, true))
     return "Cannot stage runtime";
   if (executableVersion(path, cancelled) != release->version)
@@ -274,15 +330,15 @@ QString preferredRuntimeExecutable(const QString &bundle, const QString &root) {
   if (!version.isEmpty() &&
       (!validVersion(base) || newerRuntime(version, base)))
     return versionPath(root, version);
-  return QDir(bundle).filePath("yt-dlp");
+  return QDir(bundle).filePath(executableName("yt-dlp"));
 }
 QString runtimeDisplayVersion(const QString &bundle, const QString &root) {
   if (bundle.isEmpty() ||
-      !QFileInfo(QDir(bundle).filePath("yt-dlp")).isExecutable() ||
-      !QFileInfo(QDir(bundle).filePath("deno")).isExecutable())
+      !QFileInfo(QDir(bundle).filePath(executableName("yt-dlp"))).isExecutable() ||
+      !QFileInfo(QDir(bundle).filePath(executableName("deno"))).isExecutable())
     return "System engine";
   auto path = preferredRuntimeExecutable(bundle, root);
-  if (path != QDir(bundle).filePath("yt-dlp"))
+  if (path != QDir(bundle).filePath(executableName("yt-dlp")))
     return "Updated · " + activeRuntimeVersion(root);
   auto base = readSmall(QDir(bundle).filePath("yt-dlp-version.txt"));
   return validVersion(base) ? "Bundled · " + base : "Bundled engine";

@@ -100,9 +100,10 @@ compiler and SDK installed:
     python .github/scripts/verify-native.py <new-empty-work-directory>
 
 The job builds the OBS development SDK, builds the plugin and runs all
-nine deterministic regression executables. The Linux-only updater's
-filesystem activation tests are only applicable on Linux; its release
-metadata validation is tested on all platforms. The live YouTube/X11
+configured deterministic regression executables. Updater asset-selection
+fixtures cover all three supported platform assets. Filesystem activation
+and rollback tests run on supported native hosts; the actual upstream
+update and rollback through the dock have been qualified on Linux only. The live YouTube/X11
 harness remains Linux-only.
 
 Windows stages a per-plugin folder with bin/64bit/obs-streaming-media.dll

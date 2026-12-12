@@ -1,5 +1,7 @@
 #include "media-runtime.hpp"
 #include "resolver.hpp"
+#include "runtime-update.hpp"
+#include <QCryptographicHash>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -96,6 +98,19 @@ int main(int argc, char **argv) {
         "user runtime selected without PATH");
   r = selectMediaRuntime(root + "/bundled", managed, {root + "/system"}, false);
   check(r.userProvided, "user runtime preferred over system fallback");
+  if(runtimeUpdatesSupported()){
+    const auto managedManual=runtimeUpdateRoot(root+"/missing",managed);
+    check(managedManual==managed+"/manual-updates","manual update storage separate");
+    check(runtimeUpdateBase(root+"/missing",managed)==manual,"manual pair update base");
+    QByteArray bytes="verified fixture";
+    RuntimeRelease update{"2026.12.1",QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex(),bytes.size(),{}};
+    check(installVerifiedRuntime(managedManual,update,bytes),"managed manual activation");
+    r=selectMediaRuntime(root+"/missing",managed,{},false);
+    check(r.ready()&&r.userProvided&&r.updated&&r.extractor==activeRuntimeExecutable(managedManual)&&r.js==executablePath(manual+"/deno"),"manual update selected with original Deno");
+    check(clearRuntimeOverride(managedManual),"manual rollback");
+    r=selectMediaRuntime(root+"/missing",managed,{},false);
+    check(r.extractor==executablePath(manual+"/yt-dlp")&&!r.updated,"manual rollback restores original");
+  }
   fixture(root + "/bundled/deno");
   r = selectMediaRuntime(root + "/bundled", managed, {root + "/system"}, false);
   check(r.bundled && !r.userProvided, "complete pinned bundle stays preferred");

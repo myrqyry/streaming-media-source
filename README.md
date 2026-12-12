@@ -67,7 +67,7 @@ ctest --test-dir build --output-on-failure
 cmake --install build --prefix "${XDG_CONFIG_HOME:-$HOME/.config}/obs-studio/plugins/obs-streaming-media"
 ```
 
-The bundled Linux x86_64 runtime includes yt-dlp and Deno. Module-only builds can use a complete manually installed runtime or discover existing system tools. The dock provides runtime setup and, for the supported Linux bundle, opt-in extractor updates and rollback.
+The bundled Linux x86_64 runtime includes yt-dlp and Deno. Module-only builds can use a complete manually installed runtime or discover existing system tools. The dock provides runtime setup and opt-in managed extractor updates for complete bundled or manual runtime pairs on Linux x86_64, Windows x64 and macOS Intel/Apple Silicon. Linux update and rollback are qualified; Windows/macOS execution still needs native qualification. System executables are never replaced.
 
 - [Build, install paths and local packaging](docs/build-install.md)
 - [Manual media engine setup and verified upstream downloads](docs/runtime-setup.md)

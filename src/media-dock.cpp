@@ -543,6 +543,7 @@ class MediaDock : public QWidget {
     auto engine = selectMediaRuntime(runtimeBundle, runtimeManaged);
     engineStatus->setText(
         !engine.ready()       ? "Media engine missing"
+        : engine.updated ? "Updated · " + activeRuntimeVersion(runtimeUpdateRoot(runtimeBundle, runtimeManaged))
         : engine.userProvided ? "User-installed engine"
         : engine.bundled ? runtimeDisplayVersion(runtimeBundle, runtimeManaged)
                          : "System engine");
@@ -553,7 +554,7 @@ class MediaDock : public QWidget {
     refreshEngineSetup(engine.ready());
   }
   void checkEngine() {
-    if (updateWorker || runtimeBundle.isEmpty() || runtimeManaged.isEmpty())
+    if (updateWorker || runtimeUpdateBase(runtimeBundle, runtimeManaged).isEmpty())
       return;
     engineMenu->setEnabled(false);
     engineStatus->setText("Checking media engine…");
@@ -1714,32 +1715,27 @@ public:
     menu->addSeparator();
     auto check = menu->addAction("Check for extractor updates");
     check->setObjectName("media-engine-check");
-    auto reset = menu->addAction("Use bundled extractor");
+    auto reset = menu->addAction("Use original extractor");
     reset->setObjectName("media-engine-reset");
     connect(check, &QAction::triggered, this, [this] { checkEngine(); });
     connect(reset, &QAction::triggered, this, [this] {
       if (updateWorker)
         return;
-      if (clearRuntimeOverride(runtimeManaged)) {
+      if (clearRuntimeOverride(runtimeUpdateRoot(runtimeBundle, runtimeManaged))) {
         refreshEngine();
         engineStatus->setToolTip(
-            "Bundled extractor will be used for the next resolution");
+            "Original extractor will be used for the next resolution");
       } else
-        engineStatus->setText("Could not restore bundled extractor");
+        engineStatus->setText("Could not restore original extractor");
     });
     connect(menu, &QMenu::aboutToShow, this, [this, check, reset, folder] {
       refreshEngine();
       folder->setEnabled(!runtimeManaged.isEmpty());
-#if defined(Q_OS_LINUX) && defined(Q_PROCESSOR_X86_64)
-      auto bundled = findMediaRuntime(runtimeBundle, {}, false).ready();
-      check->setEnabled(bundled && !runtimeManaged.isEmpty() && !updateWorker);
-      reset->setEnabled(bundled &&
-                        !activeRuntimeVersion(runtimeManaged).isEmpty() &&
+      const auto root = runtimeUpdateRoot(runtimeBundle, runtimeManaged);
+      check->setEnabled(!root.isEmpty() && !updateWorker);
+      reset->setEnabled(!root.isEmpty() &&
+                        !activeRuntimeVersion(root).isEmpty() &&
                         !updateWorker);
-#else
-      check->setEnabled(false);
-      reset->setEnabled(false);
-#endif
     });
     engineMenu->setMenu(menu);
     engineMenu->setPopupMode(QToolButton::InstantPopup);

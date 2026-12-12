@@ -79,10 +79,30 @@ the plugin uses the complete user-installed pair, then falls back to
 discovering existing system tools. It never mixes an incomplete manual
 pair with system executables.
 
-For manual installations, update by downloading the new official files,
-verifying them, stopping playback and closing OBS before replacing the
-files. The existing in-dock automatic extractor update and bundled
-rollback apply only to the Linux x86_64 bundled-runtime configuration.
+## Optional managed extractor updates
+
+With a complete bundled or manually installed pair, choose **Check for
+extractor updates** in the media engine menu. The updater selects the
+official stable yt-dlp asset for Linux x86_64, Windows x64 or macOS
+(Intel/Apple Silicon). It checks the exact upstream release URL, size,
+SHA-256 digest and candidate version launch before atomically activating
+a versioned executable. The original extractor and Deno are unchanged.
+Managed updates for manual pairs use a separate `manual-updates`
+directory; system-discovered executables are not managed.
+
+**Use original extractor** removes the activation marker without deleting
+an executable that might still be running. Subsequent resolutions use
+the original pair. If you manually replace a base extractor while an
+override is active, use this rollback option first; an explicit update
+check also compares the real base version. Deno itself remains a manual
+update. Observe normal OS security requirements; the updater does not
+bypass code-signing or quarantine policies.
+
+Linux: the isolated dock test downloaded and launched the official
+2026.12.06 extractor, selected the override, confirmed a second check was
+a no-op, and rolled back to the manual base. Windows/macOS asset-selection
+fixtures passed on Linux, but actual download, execution and activation
+on those hosts are not yet qualified.
 
 If the engine is missing, verify filenames, permissions, architecture and
 that both files are directly inside the opened folder. If playback fails,
