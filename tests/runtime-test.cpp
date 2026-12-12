@@ -51,6 +51,14 @@ int main(int argc, char **argv) {
   check(classifyExtractorFailure("ERROR: The read operation timed out").retryable, "timeout can retry");
   check(classifyExtractorFailure("ERROR: unexpected provider response SECRET").retryable &&
         !classifyExtractorFailure("ERROR: unexpected provider response SECRET").message.contains("SECRET"), "unknown failure bounded and private");
+  for (auto text : {"ERROR: This video is private", "ERROR: This video has been removed by the uploader", "ERROR: [youtube] abcdefghijk: Private video. Sign in if you have been granted access"})
+    check(classifyExtractorFailure(text).kind == MediaFailureKind::UnavailableItem, "explicit item unavailable");
+  for (auto text : {"ERROR: Video unavailable", "ERROR: HTTP Error 404", "ERROR: Sign in to confirm you are not a bot",
+                    "ERROR: HTTP Error 503: Service Unavailable", "ERROR: HTTP Error 429", "ERROR: HTTP Error 403",
+                    "ERROR: JavaScript runtime missing; video unavailable", "ERROR: This video is private; HTTP Error 503",
+                    "ERROR: unsupported URL", "ERROR: no space left on device", "ERROR: SSL certificate verification failed",
+                    "ERROR: unexpected provider response", "ERROR: Could not extract private video metadata", "WARNING: Private video\nERROR: unexpected provider response"})
+    check(classifyExtractorFailure(text).kind != MediaFailureKind::UnavailableItem, "ambiguous or infrastructure failure must not skip");
   QTemporaryDir tmp;
   auto root = tmp.path();
   QDir(root).mkdir("bundled");

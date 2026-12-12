@@ -5,6 +5,8 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QTemporaryDir>
+#include <QDir>
+#include <QFile>
 #include <chrono>
 #include <thread>
 #include <cstdio>
@@ -44,6 +46,26 @@ int main(int argc,char **argv) {
   v.base_width=v.base_height=v.output_width=v.output_height=32;
   v.output_format=VIDEO_FORMAT_RGBA;
   check(obs_reset_video(&v)==OBS_VIDEO_SUCCESS,"video");
+  // Isolated synthetic runtime, no provider/network calls. The real plugin
+  // invokes the executable and classifies its stderr normally.
+  check(QDir().mkpath(tmp.filePath("runtime")),"fixture runtime");
+  auto executable=[&](const QString &name,const QByteArray &body){
+    QFile f(tmp.filePath("runtime/"+name));
+    check(f.open(QIODevice::WriteOnly|QIODevice::NewOnly),"fixture executable");
+    check(f.write(body)==body.size(),"fixture bytes");
+    f.close();
+    check(f.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner),"fixture executable mode");
+  };
+  executable("deno","#!/bin/sh\nexit 0\n");
+  executable("yt-dlp",R"SH(#!/bin/sh
+case "$*" in
+  *network0001*) echo 'ERROR: HTTP Error 503: Service Unavailable' >&2;;
+  *ambiguous01*) echo 'ERROR: Video unavailable' >&2;;
+  *slowitem001*) sleep 1; echo 'ERROR: This video is private' >&2;;
+  *) echo 'ERROR: This video is private' >&2;;
+esac
+exit 1
+)SH");
   check(load(argv[2],argv[3])&&load(argv[1],qPrintable(tmp.path())),"modules");
   auto *settings=obs_data_create();
   auto *s=obs_source_create_private("streaming_media_youtube","Core queue regression",settings);
@@ -88,6 +110,61 @@ int main(int argc,char **argv) {
   obs_source_update(s,patch);
   obs_data_release(patch);
   check(waitFor([&]{return snapshot(s).value("queue").toObject().value("current").toString().isEmpty();}),"external URL clear reflected");
+  // Exercise opt-in behavior on real OBS settings, source tick and worker.
+  const auto item=[](const char *id){return QString("https://www.youtube.com/watch?v=")+id;};
+  const auto bad=item("private0001");
+  const auto net=item("network0001");
+  const auto ambiguous=item("ambiguous01");
+  const auto slow=item("slowitem001");
+  auto makeSource=[&](QString url,QJsonArray items,bool optIn,bool autoAdvance){
+    auto*d=obs_data_create();
+    obs_data_set_string(d,"url",qPrintable(url));
+    obs_data_set_string(d,"queue",qPrintable(QJsonDocument(items).toJson(QJsonDocument::Compact)));
+    obs_data_set_bool(d,"auto_advance",autoAdvance);
+    obs_data_set_bool(d,"skip_unavailable",optIn);
+    obs_data_set_bool(d,"auto_recover",false);
+    auto*source=obs_source_create_private("streaming_media_youtube","Skip regression",d);
+    obs_data_release(d);check(source,"skip fixture source");
+    obs_source_inc_showing(source);return source;
+  };
+  auto release=[](obs_source_t *source){obs_source_dec_showing(source);obs_source_release(source);obs_wait_for_destroy_queue();};
+  auto expect=[&](obs_source_t *source,QString url,QJsonArray remaining){
+    return waitFor([&]{
+      auto q=snapshot(source).value("queue").toObject();
+      return q.value("current").toString()==url&&q.value("items").toArray()==remaining&&
+        obs_source_media_get_state(source)==OBS_MEDIA_STATE_ERROR;
+    });
+  };
+  for(auto mode:{0,1,2}){
+    auto*source=makeSource(mode==2?ambiguous:bad,{net,first},mode!=0,mode!=1);
+    check(expect(source,mode==2?ambiguous:bad,{net,first}),"disabled or ambiguous skip preserves queue");
+    release(source);
+  }
+  auto*source=makeSource(bad,{net,first},true,true);
+  check(expect(source,net,{first}),"explicit item skipped, network failure preserves remaining queue");
+  release(source);
+  const auto b2=item("private0002"),b3=item("private0003"),b4=item("private0004");
+  source=makeSource(bad,{b2,b3,b4,first,second},true,true);
+  check(expect(source,b4,{first,second}),"bounded three consecutive skips");
+  obs_source_media_next(source);
+  check(expect(source,second,{}),"explicit next resets skip budget");
+  release(source);
+  source=makeSource(bad,{bad,first},true,true);
+  check(expect(source,bad,{bad,first}),"duplicate next item not auto-reopened");
+  release(source);
+  source=makeSource(slow,{first},true,true);
+  check(waitFor([&]{return obs_source_media_get_state(source)==OBS_MEDIA_STATE_OPENING;}),"paused source opening");
+  obs_source_media_play_pause(source,true);
+  check(expect(source,slow,{first}),"pause intent preserves queue");
+  release(source);
+  source=makeSource(slow,{first},true,true);
+  check(waitFor([&]{return obs_source_media_get_state(source)==OBS_MEDIA_STATE_OPENING;}),"slow source opening");
+  obs_source_media_stop(source);
+  std::this_thread::sleep_for(std::chrono::milliseconds(1400));
+  auto q=snapshot(source).value("queue").toObject();
+  check(q.value("current").toString()==slow&&q.value("items").toArray()==QJsonArray{first}&&
+    obs_source_media_get_state(source)==OBS_MEDIA_STATE_STOPPED,"manual stop preserves queue");
+  release(source);
   // No provider resolution or playback is required for this control test.
   obs_source_dec_showing(s);obs_source_release(s);obs_data_release(settings);
   obs_shutdown();std::puts("CORE_QUEUE_PASS");return 0;

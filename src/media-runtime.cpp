@@ -8,6 +8,7 @@
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QStandardPaths>
+#include <QRegularExpression>
 #include <QTimer>
 #include <algorithm>
 
@@ -182,13 +183,6 @@ ExtractorFailure classifyExtractorFailure(const QByteArray &stderrText) {
     return {"Media extractor proxy requires authentication (407)", false};
   if (has("http error 429") || has("too many requests"))
     return {"Media provider rate limited requests (429); retry later", false};
-  if (has("sign in") || has("login required") || has("authentication required") ||
-      has("age-restricted") || has("members-only"))
-    return {"Media provider requires sign-in or restricted access", false};
-  if (has("private video") || has("video is private") || has("video unavailable") ||
-      has("video is unavailable") || has("not available in your country") ||
-      has("unsupported url") || has("http error 404"))
-    return {"Media is unavailable, private, or unsupported", false};
   if (has("no space left on device") || has("disk quota exceeded"))
     return {"Media extractor ran out of disk space", false};
   if (has("http error 403"))
@@ -205,5 +199,21 @@ ExtractorFailure classifyExtractorFailure(const QByteArray &stderrText) {
   if (has("challenge solving failed") || has("javascript runtime") ||
       has("signature solving failed"))
     return {"Media extractor JavaScript challenge failed; check engine updates", false};
+  // Only explicit item-specific diagnostics are skip eligible. Generic
+  // unavailability, access restrictions and HTTP failures are ambiguous.
+  if (has("not a bot") || has("login required") || has("authentication required") ||
+      has("age-restricted") || has("members-only"))
+    return {"Media provider requires sign-in or restricted access", false};
+  static const QRegularExpression itemError(
+      R"(^error:[ \t]*(?:\[[^\]\r\n]+\][ \t]+[^:\r\n]+:[ \t]*)?(?:private video|(?:this )?video is private|(?:this )?video has been removed by the uploader)(?:[.! \t\r]|$))",
+      QRegularExpression::MultilineOption);
+  if (!has("http error") && itemError.match(QString::fromUtf8(error)).hasMatch())
+    return {"Media is private or removed", false, MediaFailureKind::UnavailableItem};
+  if (has("sign in"))
+    return {"Media provider requires sign-in or restricted access", false};
+  if (has("private video") || has("video is private") ||
+      has("video unavailable") || has("video is unavailable") ||
+      has("not available in your country") || has("unsupported url") || has("http error 404"))
+    return {"Media is unavailable, private, or unsupported", false};
   return {"Media extractor failed; check provider availability or engine updates", true};
 }

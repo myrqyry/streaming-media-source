@@ -20,11 +20,26 @@ actual decoded resolution, state, timeline and transport controls are shown
 without a browser. The queue is stored per source in the scene collection.
 Double-click an item to play it, or use the arrows and remove button.
 Pause/Play immediately reflects the requested transport action and reconciles with the decoder state; rapid successive clicks no longer send duplicate pause commands based on stale dock polling. The dock preview remains a still image, not a live video monitor.
-Auto advance is off by default; when enabled it advances only after an
+Auto advance is off by default; when enabled it advances after an
 observed natural VOD end. Stop leaves upcoming entries intact. A premature
-decoder end or error preserves the queue and surfaces Retry, which resolves
-a fresh URL. Enable or disable automatic recovery in source properties
+decoder end or error normally preserves the queue and surfaces Retry, which
+resolves a fresh URL. Enable or disable automatic recovery in source properties
 (**Recover interrupted playback**, enabled by default).
+
+The separate **Skip private or removed items (with Auto advance)** source
+property defaults to off. With both options enabled, an explicitly private
+or uploader-removed item can advance to the next queued item. Ambiguous
+unavailability, HTTP errors, provider/runtime/network/access failures and
+decoder interruptions are not skip eligible. At most three consecutive
+automatic skips are allowed; actual playing media or a manual selection
+resets the budget. A duplicate next item is not automatically reopened.
+Stop, pause, changed selection and pending queue commands invalidate or
+suppress the pending skip. The last failed item remains selected when
+there is no eligible next item or the limit is reached.
+
+Linux Core tests exercise real OBS settings, queue snapshots and source
+ticks with isolated synthetic extractor diagnostics. These tests do not
+establish the accuracy of every live provider's diagnostic wording.
 
 ### Generated playback previews
 

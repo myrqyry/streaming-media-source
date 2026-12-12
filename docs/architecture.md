@@ -26,6 +26,21 @@ private temporary directory. FFmpeg reads the segments on demand. TikTok uses a 
 OBS Media Source renders video and forwards audio into the parent source;
 the child's own output mixer is disabled to avoid double routing.
 
+### Opt-in unavailable-item skipping
+
+The extractor classifier emits a separate item-specific failure kind
+only for recognized private/removed-item error lines, not generic
+unavailability or non-retryable errors as a class. An exited extractor
+may arm a generation-tagged, one-shot skip ticket. The next source tick
+checks live settings, current URL, generation, queue commands, pause
+intent and the next item before consuming it. A generation-tagged
+continuation carries the consecutive skip budget across the deferred
+settings update; cancellation invalidates it. A manual selection or
+confirmed playback resets the three-skip budget. No provider scope or
+normal recovery limits are changed. Native Linux Core tests use local
+synthetic extractor processes; live error classification and every
+possible concurrent transport/settings interleaving remain unqualified.
+
 ### Indexed seek reuse
 
 The active source retains at most one immutable validated full indexed

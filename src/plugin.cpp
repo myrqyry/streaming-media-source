@@ -171,6 +171,12 @@ struct Source {
   bool played = false, sessionLive = false;
   VodProgress progress;
   RecoveryPlan recovery;
+  // All three fields are guarded by mutex. A failure ticket is consumed
+  // once on the video tick, after manual commands and current settings.
+  struct SkipTicket { uint64_t generation; QString url; };
+  std::optional<SkipTicket> skipFailure, skipContinuation;
+  int consecutiveSkips = 0;
+  static constexpr int maxConsecutiveSkips = 3;
   PlaybackHealth playbackHealth;
   std::atomic<uint64_t> healthSeekSerial{0};
   bool retryStartupRestore = false;
@@ -277,7 +283,7 @@ struct Source {
     obs_source_update(child, blank);
     obs_data_release(blank);
   }
-  void cancel(bool preserveRecovery = false) {
+  void cancel(bool preserveRecovery = false, bool preserveSkip = false) {
     accept = false;
     resumeGate = false;
     resumeTarget = 0;
@@ -320,6 +326,11 @@ struct Source {
     lastChildState = OBS_MEDIA_STATE_NONE;
     {
       std::lock_guard<std::mutex> l(mutex);
+      skipFailure.reset();
+      if (!preserveSkip)
+        consecutiveSkips = 0;
+      // A deferred automatic settings update may still arrive after Stop.
+      // Keep its epoch-tagged continuation until update consumes it.
       pending.reset();
       pendingSegmentSeek.reset();
       activeIndexed.reset();
@@ -331,7 +342,7 @@ struct Source {
     clearChild();
   }
   void queue(Request req, bool retry = false, bool segmentManual = false,
-             bool allowCachedSeek = true) {
+             bool allowCachedSeek = true, bool preserveSkip = false) {
     req.indexedManifest.reset();
     if (allowCachedSeek && segmentManual && segmentVod && accept && !resumeGate) {
       std::lock_guard<std::mutex> lock(mutex);
@@ -339,7 +350,7 @@ struct Source {
     }
     bool hold =
         req.startupPaused || ((segmentManual || retry) && desiredPaused.load());
-    cancel(retry);
+    cancel(retry, preserveSkip || retry);
     segmentSeeking = segmentManual;
     segmentPaused = hold;
     desiredPaused = hold;
@@ -568,6 +579,8 @@ struct Source {
       const auto failure = classifyExtractorFailure(run.diagnostics);
       m.error = failure.message;
       m.retryResolution = failure.retryable;
+      if (run.state == ProcessState::Exited)
+        m.failureKind = failure.kind;
       return m;
     }
     const auto &output = run.output;
@@ -752,7 +765,7 @@ struct Source {
       return false;
     auto attempt = recovery.attempts();
     retryStartupRestore = restoringStartup;
-    cancel(true);
+    cancel(true, true);
     loading = true;
     {
       std::lock_guard<std::mutex> l(mutex);
@@ -1072,9 +1085,12 @@ struct Source {
   }
   void processQueue() {
     std::deque<QueueCommand> local;
+    std::optional<SkipTicket> skip;
     {
       std::lock_guard<std::mutex> l(mutex);
       local.swap(commands);
+      skip = std::move(skipFailure);
+      skipFailure.reset();
     }
     bool ended = false;
     if (!accept)
@@ -1205,6 +1221,10 @@ struct Source {
       if (st == OBS_MEDIA_STATE_PLAYING && !resumeGate && !played && pos > 0 &&
           mediaReady) {
         played = true;
+        {
+          std::lock_guard<std::mutex> lock(mutex);
+          consecutiveSkips = 0;
+        }
         obs_source_media_started(parent);
       }
       if (resumeTimeout || unexpectedStop || endSignal ||
@@ -1278,7 +1298,7 @@ struct Source {
       }
       lastChildState = st;
     }
-    if (local.empty() && !ended)
+    if (local.empty() && !ended && !skip)
       return;
     auto settings = obs_source_get_settings(parent);
     auto q = MediaQueue::fromJson(
@@ -1287,6 +1307,7 @@ struct Source {
     QString url = QString::fromUtf8(obs_data_get_string(settings, "url"));
     bool autoAdvance = obs_data_get_bool(settings, "auto_advance");
     bool remoteEnabled = obs_data_get_bool(settings, "remote_requests");
+    const bool skipEnabled = obs_data_get_bool(settings, "skip_unavailable");
     obs_data_release(settings);
     auto initialUrl = url;
     bool initialAuto = autoAdvance, load = false;
@@ -1371,6 +1392,28 @@ struct Source {
     if (ended && autoAdvance && !load && !q.items().isEmpty()) {
       url = q.take(0);
       load = true;
+    }
+    if (skip && skipEnabled && autoAdvance && !load && local.empty() &&
+        !ended && failed && !desiredPaused && !q.items().isEmpty() &&
+        !recovery.waiting()) {
+      std::lock_guard<std::mutex> lock(mutex);
+      const auto next = q.items().first();
+      if (commands.empty() && !pendingSegmentSeek &&
+          skip->generation == epoch.load() && skip->url == url.trimmed() &&
+          skip->url == current.url && failed && !desiredPaused &&
+          validSourceMediaUrl(next, audioOnly) &&
+          canonicalMediaUrl(next) != canonicalMediaUrl(url)) {
+        if (consecutiveSkips < maxConsecutiveSkips) {
+          ++consecutiveSkips;
+          url = q.take(0);
+          skipContinuation = SkipTicket{skip->generation, url.trimmed()};
+          load = true;
+          blog(LOG_INFO, "[streaming-media] Skipped unavailable item (%d/%d)",
+               consecutiveSkips, maxConsecutiveSkips);
+        } else {
+          error += " · Automatic skip limit reached; choose the next item manually";
+        }
+      }
     }
     if (original != q.serialize() || initialAuto != autoAdvance || load) {
       auto patch = obs_data_create();
@@ -1462,6 +1505,11 @@ struct Source {
       if (!child || !retryable || !scheduleRecovery(r->req.resumeMs, false)) {
         resumeGate = false;
         fail(child ? r->media.error : QString("Native media decoder unavailable"));
+        if (child && r->media.failureKind == MediaFailureKind::UnavailableItem) {
+          std::lock_guard<std::mutex> lock(mutex);
+          if (epoch == r->req.id && current.url == r->req.url)
+            skipFailure = SkipTicket{r->req.id, r->req.url};
+        }
       }
       blog(LOG_WARNING, "[streaming-media] %s", qPrintable(r->media.error));
       return;
@@ -1655,9 +1703,16 @@ struct Source {
       r.resumeMs = restored->position;
       r.startupPaused = restored->mode == ResumeMode::Paused;
     }
-    bool changed;
+    bool changed, continueSkip = false, cancelledSkip = false;
     {
       std::lock_guard<std::mutex> l(mutex);
+      if (skipContinuation && r.url == skipContinuation->url) {
+        continueSkip = skipContinuation->generation == epoch.load() && failed && !desiredPaused;
+        cancelledSkip = !continueSkip;
+        skipContinuation.reset();
+      } else if (r.url != current.url) {
+        skipContinuation.reset();
+      }
       changed = r.url != current.url || r.height != current.height ||
                 r.hw != current.hw || r.speed != current.speed ||
                 r.buffer != current.buffer;
@@ -1681,7 +1736,11 @@ struct Source {
     if (changed) {
       if (!initial)
         skipInitialActivation = false;
-      queue(r);
+      if (cancelledSkip) {
+        markStopped();
+        return;
+      }
+      queue(r, false, false, true, continueSkip);
     } else if (!r.recover && recovery.waiting())
       cancel();
   }
@@ -1691,6 +1750,7 @@ struct Source {
     {
       std::lock_guard<std::mutex> l(mutex);
       r = current;
+      skipContinuation.reset();
     }
     queue(r);
   }
@@ -1708,6 +1768,7 @@ void defaults(obs_data_t *s) {
   obs_data_set_default_bool(s, "resume_on_startup", true);
   obs_data_set_default_string(s, "queue", "[]");
   obs_data_set_default_bool(s, "auto_advance", false);
+  obs_data_set_default_bool(s, "skip_unavailable", false);
   obs_data_set_default_bool(s, "remote_requests", false);
 }
 obs_properties_t *properties(void *) {
@@ -1729,6 +1790,12 @@ obs_properties_t *properties(void *) {
   obs_property_int_set_suffix(buffer, " MB");
   obs_properties_add_bool(p, "restart", "Restart on scene activation");
   obs_properties_add_bool(p, "auto_recover", "Recover interrupted playback");
+  auto *skip = obs_properties_add_bool(p, "skip_unavailable",
+                                      "Skip private or removed items (with Auto advance)");
+  obs_property_set_long_description(skip,
+      "Off by default. With Auto advance, skip at most three consecutive items "
+      "explicitly reported private or removed. Network, runtime, access and "
+      "ambiguous failures stop normally. Manual Stop and Pause take precedence.");
   auto *clockRecovery = obs_properties_add_bool(p, "recover_clock_stalls",
                           "Recover stalled VOD clock (experimental)");
   obs_property_set_long_description(clockRecovery,

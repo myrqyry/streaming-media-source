@@ -36,5 +36,6 @@ MediaRuntime selectMediaRuntime(const QString &bundle, const QString &managed,
 struct ExtractorFailure {
   QString message;
   bool retryable;
+  MediaFailureKind kind = MediaFailureKind::Other;
 };
 ExtractorFailure classifyExtractorFailure(const QByteArray &stderrText);

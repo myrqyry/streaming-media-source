@@ -39,6 +39,7 @@ TwitchVodSlice sliceFinitePlaylist(const QByteArray &normalized,
 TwitchVodSlice sliceTwitchFmp4Playlist(const QByteArray &normalized,
                                        qint64 targetMs);
 bool validTwitchLivePlaylist(const QByteArray &body);
+enum class MediaFailureKind { Other, UnavailableItem };
 struct Media {
   QString title, direct, manifest, error, videoUrl, audioUrl;
   QByteArray videoPlaylist, audioPlaylist;
@@ -49,6 +50,7 @@ struct Media {
   QString playbackProxy, directDemuxer; // Ephemeral proxy route and pinned container.
   // Unset preserves the existing recovery policy for format/probe failures.
   std::optional<bool> retryResolution;
+  MediaFailureKind failureKind = MediaFailureKind::Other;
   bool live = false;
   bool hlsDirect = false;
   bool segmentVod = false;
