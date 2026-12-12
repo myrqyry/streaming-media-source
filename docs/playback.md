@@ -63,7 +63,10 @@ VOD measured 4.674 s without lookahead and 1.565 s with lookahead from
 media-ended to media-started (one run each, changing video and mixed audio
 verified). The ready-slot reuse log appeared before the next decoder opened,
 with no second extraction of that destination. The proposed 1.5 s target
-was not met in this sample. Other providers, platforms, cancellation races
+was not met in this sample. A subsequent Linux indexed Twitch VOD-to-clip
+transition measured 766 ms with lookahead enabled after correcting the
+Twitch clips extractor name. That is a different media pair, not another
+measurement of the clip-to-VOD comparison. Other providers, platforms, cancellation races
 and decoder-opening fallback have not received new live fault-injection
 qualification.
 
