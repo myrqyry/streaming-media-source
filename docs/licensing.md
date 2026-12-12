@@ -18,7 +18,9 @@ copyright ownership.
 | --- | --- | --- |
 | OBS libobs and frontend API | OBS source terms; checked libobs headers specify GPL-2.0-or-later | Linked to the user's native OBS installation; no OBS binaries copied into our module-only package |
 | obs-websocket API header | GPL-2.0-or-later in the pinned header | Used at build time; preserve its upstream notice |
-| Qt 6 Core, Widgets, Network | Applicable open-source LGPL/GPL terms; GPLv3 path available | Uses compatible OBS Qt libraries; no Qt binaries copied into our module-only package |
+| Qt 6 Core, Gui, Widgets, Network, Svg | Applicable open-source LGPL/GPL terms; GPLv3 path available | Uses compatible OBS Qt libraries; no Qt binaries copied into our module-only package |
+| Shared starter runtime headers | GPL-2.0-or-later, explicit file SPDX identifiers | Embedded in plugin; original license identifiers and exact provenance in `src/runtime/origin.json` |
+| Mingcute-derived dock icons | Apache-2.0 | Embedded SVGs; retain upstream license and attribution, document modifications and verify each asset's origin |
 | yt-dlp source | Unlicense | Separate upstream process |
 | Standalone PyInstaller yt-dlp | GPLv3+ plus component-specific notices | Separate upstream process; no redistribution in public module-only package |
 | Deno | MIT plus transitive dependency licenses | Separate upstream process; no redistribution in public module-only package |
@@ -66,6 +68,61 @@ bundled archive is a local development/testing artifact, not a cleared
 public distribution. If we later host bundled third-party executables,
 first satisfy their exact corresponding-source and dependency-notice
 obligations, including those of the PyInstaller build and Deno dependencies.
+
+## Review of the December 11, 2026 Linux candidate
+
+The installed Linux candidate uses the existing GPL-3.0-or-later project
+license. No license change is needed for the currently identified
+dependencies. The two embedded shared runtime headers match the recorded
+committed upstream blobs byte-for-byte and retain GPL-2.0-or-later SPDX
+identifiers; they may be combined under GPLv3. The installed module links
+libobs, obs-frontend-api and Qt 6 Core/Gui/Widgets/Network/Svg. The pinned
+obs-websocket API header matches the recorded SHA-256. The actual local Qt
+packages are 6.4.2; record the exact SDK/toolchain per public CI artifact.
+
+The following notice files were compared byte-for-byte with the specified
+upstream revisions, and all matched:
+
+| Included file | Upstream revision |
+| --- | --- |
+| `MINGCUTE-LICENSE.txt` | [ca98bb5](https://github.com/mingcute-design/mingcute-icons/blob/ca98bb55513a22ff0dab713aaf7870b512944653/LICENSE) |
+| `third-party/yt-dlp-LICENSE.txt` | [2026.11.23](https://github.com/yt-dlp/yt-dlp/blob/2026.11.23/LICENSE) |
+| `third-party/yt-dlp-THIRD_PARTY_LICENSES.txt` | [2026.11.23](https://github.com/yt-dlp/yt-dlp/blob/2026.11.23/THIRD_PARTY_LICENSES.txt) |
+| `third-party/deno-LICENSE.md` | [v2.9.9](https://github.com/denoland/deno/blob/v2.9.9/LICENSE.md) |
+
+These checks establish the identity of the notices, not complete
+redistribution compliance. In particular:
+
+- **Module-only:** retain the existing license and notice payload. Before
+  publication, document the exact corresponding-source offer for the
+  artifact, including required linked OBS/Qt code and interface/build
+  inputs, with the precise SDK, dependency revisions and patches. GPLv3
+  section 6(d) permits equivalent access on another server with clear
+  directions next to the binary, but responsibility for continued
+  availability remains with the distributor. A plugin-only archive or
+  moving upstream link alone is not proof of compliance.
+- **Bundled yt-dlp:** the upstream standalone executable contains GPLv3+
+  code. The included notices are correct; the exact bundled dependency
+  sources and build inputs still need a maintained corresponding-source
+  delivery plan, not merely the yt-dlp source tag or an upstream contact.
+- **Bundled Deno:** the verified Linux ZIP contains only the executable.
+  The top-level MIT text is correct, but the dependency inventory and
+  required third-party copyright/license notices for that binary have
+  not been established. Do not treat this bundle as cleared.
+- **Embedded SVGs:** the Apache license text matches upstream, and the
+  current notice identifies the pin and theme adaptation. Some paths
+  were taken via Colorway. A per-asset source and modification mapping,
+  including any applicable upstream NOTICE and attribution, remains to
+  be completed before public binary distribution.
+
+Recommended initial release: module-only, with exact corresponding
+source and dependency provenance, and user-initiated upstream runtime
+downloads. Keep the bundled archive local until its extra obligations
+are satisfied. Commercial redistribution is permitted by the GPL subject
+to compliance; do not impose additional restrictions on recipients.
+Software licensing does not itself authorize use or redistribution of
+third-party video/audio content, or resolve provider terms of service.
+No public release is authorized by this technical review.
 
 ## Source provenance
 

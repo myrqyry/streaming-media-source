@@ -11,6 +11,13 @@ Before a first public release:
   Verify source provenance before release.
   Provide corresponding source, exact dependency versions, build scripts
   and license notices with any public binary distribution.
+- December 11 licensing review: project GPL-3.0-or-later remains appropriate;
+  exact pinned Mingcute/yt-dlp/Deno notice text and shared runtime header
+  provenance verified. Before module-only publication, complete the exact
+  corresponding-source and dependency offer plus per-icon origin/notice
+  mapping. Do not publish the bundled runtime archive until standalone
+  yt-dlp corresponding-source and Deno transitive notice obligations are
+  documented and satisfied. See the review in [licensing](docs/licensing.md).
 - Review all reachable Git history, not just HEAD, for private URLs,
   credentials, local usernames, machine identifiers, incident logs and
   project-specific context. Prior scans checked common credential patterns
