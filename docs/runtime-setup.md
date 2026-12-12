@@ -13,10 +13,10 @@ Newer stable versions can be obtained from the official release pages.
 
 | Platform | yt-dlp | Deno |
 | --- | --- | --- |
-| Linux x86_64 (verified) | [yt-dlp_linux](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_linux) | [Linux x64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-unknown-linux-gnu.zip) |
-| Windows x64 (planned) | [yt-dlp.exe](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe) | [Windows x64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip) |
-| macOS Apple Silicon (planned) | [yt-dlp_macos](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos) | [macOS ARM64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.8/deno-aarch64-apple-darwin.zip) |
-| macOS Intel (planned) | [yt-dlp_macos](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos) | [macOS x64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-apple-darwin.zip) |
+| Linux x86_64 (verified) | [yt-dlp_linux](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_linux) | [Linux x64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip) |
+| Windows x64 (planned) | [yt-dlp.exe](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe) | [Windows x64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip) |
+| macOS Apple Silicon (planned) | [yt-dlp_macos](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos) | [macOS ARM64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-apple-darwin.zip) |
+| macOS Intel (planned) | [yt-dlp_macos](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos) | [macOS x64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-apple-darwin.zip) |
 
 All eight OBS 32/33 native build/test/package jobs passed on the [merged video/audio baseline](https://github.com/myrqyry/streaming-media-source/actions/runs/45542976014). The newer TikTok changes and actual OBS 33/Windows/macOS playback still require qualification. Download links are not a production support claim.
 
@@ -32,10 +32,10 @@ upstream releases before running them. For the exact versions above:
 | yt-dlp_linux | `249ddb058234276bc449b9cd9492aad9f133bda5923c61a9e39983ae114ef17d` |
 | yt-dlp.exe | `622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c` |
 | yt-dlp_macos | `57654854886d0398a798895aadf5173e2749fbb5e249b9f3728022ab376e11fb` |
-| Deno Linux x64 ZIP | `e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609` |
-| Deno Windows x64 ZIP | `cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf` |
-| Deno macOS ARM64 ZIP | `9f0bf660393da2eaff044cdc7444cb08c73f235849b61d224d825a194ce7c98e` |
-| Deno macOS x64 ZIP | `4b2f5edd2639b7470f034238b321d7002d8dfb4726d8558f52c17afac370eb2c` |
+| Deno Linux x64 ZIP | `96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909` |
+| Deno Windows x64 ZIP | `efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade` |
+| Deno macOS ARM64 ZIP | `09a92f9c78ae8f6215631156dd5585f038aa81f9e20d185d6f8a7dcfe925e17f` |
+| Deno macOS x64 ZIP | `a9b39ef1fb1839eb3a5c37573f3967ce43be4ea0cc0592cacec7a924b2f9e6cb` |
 
 On Linux use `sha256sum FILE`, on macOS use `shasum -a 256 FILE`,
 and on Windows PowerShell use `Get-FileHash FILE -Algorithm SHA256`,

@@ -29,7 +29,7 @@ References:
 - [Pinned WebSocket API header](https://github.com/obsproject/obs-websocket/blob/1ef34bf48110c2a18184e50e41cd0b1a855e2147/lib/obs-websocket-api.h)
 - [Qt licensing](https://doc.qt.io/qt-6/licensing.html)
 - [yt-dlp license and standalone binary terms](https://github.com/yt-dlp/yt-dlp/tree/2026.11.23#license)
-- [Deno MIT license](https://github.com/denoland/deno/blob/v2.9.8/LICENSE.md)
+- [Deno MIT license](https://github.com/denoland/deno/blob/v2.9.9/LICENSE.md)
 - [GNU GPLv3](https://www.gnu.org/licenses/gpl-3.0.html), including sections 4–6 on source and object-code distribution.
 
 See [third-party runtime notices](https://github.com/myrqyry/streaming-media-source/tree/master/third-party) for pinned

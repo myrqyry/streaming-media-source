@@ -10,9 +10,9 @@ upstream notices, not a declaration of the plugin's own license. See
   The project's own source uses the Unlicense; its standalone
   PyInstaller distribution is GPLv3+ as described in the upstream README.
   The original LICENSE and THIRD_PARTY_LICENSES.txt are preserved here.
-- Deno 2.9.8:
-  [tagged source](https://github.com/denoland/deno/tree/v2.9.8),
-  [release](https://github.com/denoland/deno/releases/tag/v2.9.8).
+- Deno 2.9.9:
+  [tagged source](https://github.com/denoland/deno/tree/v2.9.9),
+  [release](https://github.com/denoland/deno/releases/tag/v2.9.9).
   The upstream MIT license is preserved here. Review licenses of the
   dependencies included in the distributed executable.
 

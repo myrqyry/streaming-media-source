@@ -12,7 +12,7 @@ import zipfile
 
 ASSETS = (
     ("yt-dlp_linux", "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_linux", "249ddb058234276bc449b9cd9492aad9f133bda5923c61a9e39983ae114ef17d", 41184064),
-    ("deno.zip", "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-unknown-linux-gnu.zip", "e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609", 41963064),
+    ("deno.zip", "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip", "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909", 43134427),
 )
 
 def verified(path, digest, size):
@@ -70,7 +70,7 @@ def main():
     (args.output / "RUNTIME-NOTICE.txt").write_text(
         "Pinned upstream executables for local testing.\n"
         "yt-dlp 2026.11.23: https://github.com/yt-dlp/yt-dlp\n"
-        "Deno 2.9.8: https://github.com/denoland/deno\n"
+        "Deno 2.9.9: https://github.com/denoland/deno\n"
         "Upstream source and license notices: see the corresponding tagged releases.\n"
         "Distribution requires review of bundled third-party licenses and source obligations.\n"
         + "\n".join(f"{url}\nSHA256 {digest}" for _, url, digest, _ in ASSETS) + "\n"
