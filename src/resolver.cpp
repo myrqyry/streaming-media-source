@@ -107,16 +107,13 @@ QString canonicalKickUrl(const QString &s) {
       "community",  "subscriptions", "api",    "embed"};
   return reserved.contains(id) ? QString{} : "https://kick.com/" + id;
 }
-static QString canonicalAudioTrack(const QString &s) {
+static QString canonicalSoundCloud(const QString &s) {
   QUrl u(s, QUrl::StrictMode);
   if (s.size() > 2048 || !httpsUrl(s, u))
     return {};
   auto host = u.host().toLower(), path = u.path(QUrl::FullyEncoded);
   static const QRegularExpression sc(
       "^/([A-Za-z0-9_-]{1,100})/([A-Za-z0-9_-]{1,200})/?$");
-  static const QRegularExpression bc(
-      "^([a-z0-9][a-z0-9-]{0,62})\\.bandcamp\\.com$");
-  static const QRegularExpression track("^/track/([A-Za-z0-9_-]{1,200})/?$");
   if (host == "soundcloud.com" || host == "www.soundcloud.com" ||
       host == "m.soundcloud.com") {
     auto m = sc.match(path);
@@ -130,15 +127,22 @@ static QString canonicalAudioTrack(const QString &s) {
       return {};
     return "https://soundcloud.com/" + m.captured(1) + "/" + m.captured(2);
   }
+  return {};
+}
+static QString canonicalBandcamp(const QString &s) {
+  QUrl u(s, QUrl::StrictMode);
+  if (s.size() > 2048 || !httpsUrl(s, u))
+    return {};
+  auto host = u.host().toLower(), path = u.path(QUrl::FullyEncoded);
+  static const QRegularExpression bc(
+      "^([a-z0-9][a-z0-9-]{0,62})\\.bandcamp\\.com$");
+  static const QRegularExpression track("^/track/([A-Za-z0-9_-]{1,200})/?$");
   if (bc.match(host).hasMatch() && host != "www.bandcamp.com") {
     auto m = track.match(path);
     if (m.hasMatch())
       return "https://" + host + "/track/" + m.captured(1);
   }
   return {};
-}
-bool audioOnlyProvider(MediaProvider p) {
-  return p == MediaProvider::SoundCloud || p == MediaProvider::Bandcamp;
 }
 static QString canonicalTikTokPost(const QString &s) {
   QUrl u(s, QUrl::StrictMode);
@@ -153,91 +157,173 @@ static QString canonicalTikTokPost(const QString &s) {
                             m.captured(2)
                       : QString{};
 }
+namespace {
+QString youtubeIdentity(const QString &url) {
+  return validYoutube(url) ? url : QString{};
+}
+QString kickExtractor(const QString &url) {
+  return url.contains("/videos/")  ? "kick:vod"
+         : url.contains("/clips/") ? "kick:clip"
+                                   : "kick:live";
+}
+QString kickKey(const QString &url) {
+  auto e = kickExtractor(url);
+  return e == "kick:vod" ? "KickVOD" : e == "kick:clip" ? "KickClip" : "Kick";
+}
+bool exactHost(const QUrl &u, std::initializer_list<const char *> hosts) {
+  const auto h = u.host().toLower();
+  for (auto host : hosts)
+    if (h == QLatin1String(host))
+      return true;
+  return false;
+}
+bool subdomain(const QUrl &u, const char *domain) {
+  return u.host().toLower().endsWith("." + QString::fromLatin1(domain));
+}
+} // namespace
+
+const std::array<ProviderSpec, 6> &providerRegistry() {
+  static const std::array<ProviderSpec, 6> specs{
+      {{MediaProvider::YouTube, "YouTube", false, youtubeIdentity,
+        [](const QString &) -> QString { return {}; },
+        [](const QString &) -> QString { return {}; },
+        [](const QUrl &u) {
+          return exactHost(u, {"googlevideo.com"}) ||
+                 subdomain(u, "googlevideo.com");
+        },
+        [](const QUrl &u) {
+          return exactHost(u, {"i.ytimg.com", "i9.ytimg.com"});
+        },
+        [](const QUrl &) -> QString { return {}; }},
+       {MediaProvider::Twitch, "Twitch", false, canonicalTwitchUrl,
+        twitchExtractor, twitchExtractorKey,
+        [](const QUrl &u) {
+          return subdomain(u, "ttvnw.net") || subdomain(u, "twitchcdn.net") ||
+                 exactHost(u, {"clips-media-assets2.twitch.tv",
+                               "clips-media-assets.twitch.tv",
+                               "d1ndex63qxojbr.cloudfront.net",
+                               "d2nvs31859zcd8.cloudfront.net"});
+        },
+        [](const QUrl &u) { return exactHost(u, {"static-cdn.jtvnw.net"}); },
+        [](const QUrl &u) {
+          return u.host() == "clips.twitch.tv"
+                     ? "Twitch clip · " + u.path().mid(1)
+                 : u.path().startsWith("/videos/")
+                     ? "Twitch VOD · " + u.path().mid(8)
+                     : "Twitch · " + u.path().mid(1);
+        }},
+       {MediaProvider::Kick, "Kick", false, canonicalKickUrl, kickExtractor,
+        kickKey,
+        [](const QUrl &u) {
+          return subdomain(u, "live-video.net") ||
+                 exactHost(u, {"stream.kick.com", "clips.kick.com",
+                               "d26yk4zpyhjeeq.cloudfront.net"});
+        },
+        [](const QUrl &u) {
+          return exactHost(u, {"stream.kick.com", "clips.kick.com"});
+        },
+        [](const QUrl &u) {
+          auto e = kickExtractor(u.toString());
+          return (e == "kick:live"   ? "Kick · "
+                  : e == "kick:clip" ? "Kick clip · "
+                                     : "Kick VOD · ") +
+                 u.path().mid(1);
+        }},
+       {MediaProvider::SoundCloud, "SoundCloud", true, canonicalSoundCloud,
+        [](const QString &) -> QString { return "soundcloud"; },
+        [](const QString &) -> QString { return "Soundcloud"; },
+        [](const QUrl &u) {
+          return exactHost(u, {"cf-media.sndcdn.com",
+                               "playback.media-streaming.soundcloud.cloud"});
+        },
+        [](const QUrl &u) { return exactHost(u, {"i1.sndcdn.com"}); },
+        [](const QUrl &u) { return "SoundCloud · " + u.path().mid(1); }},
+       {MediaProvider::Bandcamp, "Bandcamp", true, canonicalBandcamp,
+        [](const QString &) -> QString { return "bandcamp"; },
+        [](const QString &) -> QString { return "Bandcamp"; },
+        [](const QUrl &u) { return exactHost(u, {"t4.bcbits.com"}); },
+        [](const QUrl &u) { return exactHost(u, {"f4.bcbits.com"}); },
+        [](const QUrl &u) { return "Bandcamp · " + u.path().mid(7); }},
+       {MediaProvider::TikTok, "TikTok", false, canonicalTikTokPost,
+        [](const QString &) -> QString { return "tiktok"; },
+        [](const QString &) -> QString { return "TikTok"; },
+        [](const QUrl &u) {
+          return !u.hasFragment() && !u.authority().contains('@') &&
+                 exactHost(u, {"v16-webapp-prime.us.tiktok.com",
+                               "v19-webapp-prime.us.tiktok.com"});
+        },
+        [](const QUrl &u) {
+          return !u.authority().contains('@') &&
+                 exactHost(u, {"p16-common-sign.tiktokcdn-us.com",
+                               "p19-common-sign.tiktokcdn-us.com"});
+        },
+        [](const QUrl &u) {
+          return "TikTok · " + u.path().section('/', 1, 1);
+        }}}};
+  return specs;
+}
+const ProviderSpec *providerSpec(MediaProvider provider) {
+  for (const auto &spec : providerRegistry())
+    if (spec.id == provider)
+      return &spec;
+  return nullptr;
+}
+namespace {
+struct ProviderRoute {
+  const ProviderSpec *spec = nullptr;
+  QString canonical;
+};
+ProviderRoute routeProvider(const QString &url) {
+  for (const auto &spec : providerRegistry()) {
+    auto canonical = spec.canonicalize(url);
+    if (!canonical.isEmpty())
+      return {&spec, std::move(canonical)};
+  }
+  return {};
+}
+} // namespace
+MediaProvider mediaProvider(const QString &url) {
+  auto route = routeProvider(url);
+  return route.spec ? route.spec->id : MediaProvider::Unknown;
+}
+bool audioOnlyProvider(MediaProvider provider) {
+  auto spec = providerSpec(provider);
+  return spec && spec->audioOnly;
+}
 QString canonicalProviderUrl(const QString &url) {
-  auto tiktok = canonicalTikTokPost(url);
-  if (!tiktok.isEmpty())
-    return tiktok;
-  auto twitch = canonicalTwitchUrl(url);
-  if (!twitch.isEmpty())
-    return twitch;
-  auto kick = canonicalKickUrl(url);
-  return kick.isEmpty() ? canonicalAudioTrack(url) : kick;
+  auto route = routeProvider(url);
+  // YouTube's public video-ID validation and original queue spelling are
+  // owned by media-queue.cpp, not this non-YouTube canonicalization API.
+  return route.spec && route.spec->id != MediaProvider::YouTube
+             ? route.canonical
+             : QString{};
 }
 QString providerExtractor(const QString &url) {
-  if (!canonicalTikTokPost(url).isEmpty())
-    return "tiktok";
-  auto audio = canonicalAudioTrack(url);
-  if (!audio.isEmpty())
-    return audio.startsWith("https://soundcloud.com/") ? "soundcloud"
-                                                       : "bandcamp";
-  auto kick = canonicalKickUrl(url);
-  if (kick.isEmpty())
-    return twitchExtractor(url);
-  return kick.contains("/videos/")  ? "kick:vod"
-         : kick.contains("/clips/") ? "kick:clip"
-                                    : "kick:live";
+  auto route = routeProvider(url);
+  return route.spec ? route.spec->extractor(route.canonical) : QString{};
 }
 QString providerExtractorKey(const QString &url) {
-  auto e = providerExtractor(url);
-  if (e == "tiktok")
-    return "TikTok";
-  if (e == "soundcloud")
-    return "Soundcloud";
-  if (e == "bandcamp")
-    return "Bandcamp";
-  return e == "kick:live"   ? "Kick"
-         : e == "kick:vod"  ? "KickVOD"
-         : e == "kick:clip" ? "KickClip"
-                            : twitchExtractorKey(url);
+  auto route = routeProvider(url);
+  return route.spec ? route.spec->extractorKey(route.canonical) : QString{};
 }
-MediaProvider mediaProvider(const QString &s) {
-  if (validYoutube(s))
-    return MediaProvider::YouTube;
-  if (!canonicalTwitchUrl(s).isEmpty())
-    return MediaProvider::Twitch;
-  if (!canonicalKickUrl(s).isEmpty())
-    return MediaProvider::Kick;
-  if (!canonicalTikTokPost(s).isEmpty())
-    return MediaProvider::TikTok;
-  auto audio = canonicalAudioTrack(s);
-  if (!audio.isEmpty())
-    return audio.startsWith("https://soundcloud.com/")
-               ? MediaProvider::SoundCloud
-               : MediaProvider::Bandcamp;
-  return MediaProvider::Unknown;
+QString providerLabel(const QString &url) {
+  auto route = routeProvider(url);
+  return route.spec ? route.spec->label(QUrl(route.canonical)) : QString{};
 }
 bool validMediaUrl(const QString &s, MediaProvider provider) {
-  QUrl u(s, QUrl::StrictMode);
-  if (!httpsUrl(s, u))
+  const QUrl u(s, QUrl::StrictMode);
+  const auto spec = providerSpec(provider);
+  return spec && httpsUrl(s, u) && spec->mediaHost(u);
+}
+bool validThumbnailUrl(const QString &url, MediaProvider provider) {
+  QUrl u(url, QUrl::StrictMode);
+  if (url.size() > 2048 || !u.isValid() || u.scheme() != "https" ||
+      !u.userInfo().isEmpty() || (u.port() != -1 && u.port() != 443) ||
+      u.hasFragment() || url.contains('\\') || url.contains('\n') ||
+      url.contains('\r'))
     return false;
-  auto h = u.host().toLower();
-  auto within = [&](const QString &domain) {
-    return h == domain || h.endsWith("." + domain);
-  };
-  if (provider == MediaProvider::YouTube)
-    return within("googlevideo.com");
-  if (provider == MediaProvider::TikTok)
-    return !u.hasFragment() && !u.authority().contains('@') &&
-           (h == "v16-webapp-prime.us.tiktok.com" ||
-            h == "v19-webapp-prime.us.tiktok.com");
-  if (provider == MediaProvider::SoundCloud)
-    return h == "cf-media.sndcdn.com" ||
-           h == "playback.media-streaming.soundcloud.cloud";
-  if (provider == MediaProvider::Bandcamp)
-    return h == "t4.bcbits.com";
-  if (provider == MediaProvider::Twitch) {
-    // Twitch HLS edges and clip media, not arbitrary CloudFront or twitch.tv
-    // hosts.
-    return h.endsWith(".ttvnw.net") || h.endsWith(".twitchcdn.net") ||
-           h == "clips-media-assets2.twitch.tv" ||
-           h == "clips-media-assets.twitch.tv" ||
-           h == "d1ndex63qxojbr.cloudfront.net" ||
-           h == "d2nvs31859zcd8.cloudfront.net";
-  }
-  if (provider == MediaProvider::Kick)
-    return h.endsWith(".live-video.net") || h == "stream.kick.com" ||
-           h == "clips.kick.com" || h == "d26yk4zpyhjeeq.cloudfront.net";
-  return false;
+  auto spec = providerSpec(provider);
+  return spec && spec->thumbnailHost(u);
 }
 bool validTwitchLivePlaylist(const QByteArray &body) {
   return validLivePlaylist(body, MediaProvider::Twitch);

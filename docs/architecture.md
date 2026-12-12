@@ -41,6 +41,22 @@ normal recovery limits are changed. Native Linux Core tests use local
 synthetic extractor processes; live error classification and every
 possible concurrent transport/settings interleaving remain unqualified.
 
+### Provider routing registry
+
+The immutable C++17 `ProviderSpec` table in `src/resolver.cpp` owns
+provider identity, canonicalization, extractor name/key mapping,
+audio-only classification, media and thumbnail host policies, and queue
+labels for the six supported providers. Public validation wrappers retain
+their existing URL checks and separate media/thumbnail policies. YouTube
+video-ID validation and original queue spelling remain in the queue layer.
+Provider-specific format selection and HLS handling remain explicit;
+the registry is not a dynamic plugin loader or a generic extractor route.
+
+The registry contract test freezes 19 representative route outputs and
+1,568 media/thumbnail decisions from the pre-refactor implementation.
+All match on Linux; this is regression coverage, not an exhaustive proof
+of equivalence for arbitrary URLs or new native provider qualification.
+
 ### Next-item lookahead
 
 The existing resolver worker owns foreground and single-slot speculative

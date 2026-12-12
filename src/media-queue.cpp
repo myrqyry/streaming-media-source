@@ -42,24 +42,7 @@ QString mediaLabel(const QString &url) {
   auto id = videoId(url);
   if (!id.isEmpty())
     return id;
-  auto canonical = canonicalProviderUrl(url);
-  if (canonical.isEmpty())
-    return {};
-  auto u = QUrl(canonical);
-  if (mediaProvider(canonical) == MediaProvider::SoundCloud)
-    return "SoundCloud · " + u.path().mid(1);
-  if (mediaProvider(canonical) == MediaProvider::Bandcamp)
-    return "Bandcamp · " + u.path().mid(7);
-  if (mediaProvider(canonical) == MediaProvider::TikTok)
-    return "TikTok · " + u.path().section('/', 1, 1);
-  if (mediaProvider(canonical) == MediaProvider::Kick)
-    return (providerExtractor(canonical) == "kick:live"   ? "Kick · "
-            : providerExtractor(canonical) == "kick:clip" ? "Kick clip · "
-                                                          : "Kick VOD · ") +
-           u.path().mid(1);
-  return u.host() == "clips.twitch.tv"     ? "Twitch clip · " + u.path().mid(1)
-         : u.path().startsWith("/videos/") ? "Twitch VOD · " + u.path().mid(8)
-                                           : "Twitch · " + u.path().mid(1);
+  return providerLabel(url);
 }
 bool MediaQueue::append(const QString &url) {
   if (urls.size() >= 100 || canonicalMediaUrl(url.trimmed()).isEmpty())

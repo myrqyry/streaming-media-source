@@ -4,6 +4,7 @@
 #include <QList>
 #include <QString>
 #include <memory>
+#include <array>
 #include <optional>
 class OwnedMediaTemp;
 struct PlaylistLease;
@@ -18,6 +19,22 @@ enum class MediaProvider {
   TikTok
 };
 MediaProvider mediaProvider(const QString &url);
+class QUrl;
+// Immutable provider routing policy. Format selection remains explicit.
+struct ProviderSpec {
+  MediaProvider id;
+  const char *displayName;
+  bool audioOnly;
+  QString (*canonicalize)(const QString &);
+  QString (*extractor)(const QString &);
+  QString (*extractorKey)(const QString &);
+  bool (*mediaHost)(const QUrl &);
+  bool (*thumbnailHost)(const QUrl &);
+  QString (*label)(const QUrl &);
+};
+const std::array<ProviderSpec,6> &providerRegistry();
+const ProviderSpec *providerSpec(MediaProvider provider);
+QString providerLabel(const QString &url);
 QString canonicalKickUrl(const QString &url);
 QString canonicalProviderUrl(const QString &url);
 QString providerExtractor(const QString &url);

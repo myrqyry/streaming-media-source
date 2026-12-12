@@ -190,3 +190,7 @@ add_test(NAME indexed-seek-test COMMAND indexed-seek-test)
 add_executable(lookahead-test tests/lookahead-test.cpp)
 target_link_libraries(lookahead-test PRIVATE stream-resolver)
 add_test(NAME lookahead-test COMMAND lookahead-test)
+
+add_executable(provider-registry-test tests/provider-registry-test.cpp)
+target_link_libraries(provider-registry-test PRIVATE stream-resolver)
+add_test(NAME provider-registry-test COMMAND provider-registry-test)

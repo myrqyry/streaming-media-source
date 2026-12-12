@@ -19,29 +19,6 @@ static QString clean(QString text, int limit = 300) {
   }
   return result.simplified().left(limit);
 }
-bool validThumbnailUrl(const QString &url, MediaProvider provider) {
-  QUrl u(url, QUrl::StrictMode);
-  if (url.size() > 2048 || !u.isValid() || u.scheme() != "https" ||
-      !u.userInfo().isEmpty() || (u.port() != -1 && u.port() != 443) ||
-      u.hasFragment() || url.contains('\\') || url.contains('\n') ||
-      url.contains('\r'))
-    return false;
-  auto h = u.host().toLower();
-  if (provider == MediaProvider::TikTok)
-    return (h == "p16-common-sign.tiktokcdn-us.com" ||
-            h == "p19-common-sign.tiktokcdn-us.com") &&
-           !u.authority().contains('@');
-  if (provider == MediaProvider::SoundCloud)
-    return h == "i1.sndcdn.com";
-  if (provider == MediaProvider::Bandcamp)
-    return h == "f4.bcbits.com";
-  if (provider == MediaProvider::Kick)
-    return h == "stream.kick.com" || h == "clips.kick.com";
-  return provider == MediaProvider::Twitch
-             ? h == "static-cdn.jtvnw.net"
-             : provider == MediaProvider::YouTube &&
-                   (h == "i.ytimg.com" || h == "i9.ytimg.com");
-}
 QJsonObject normalizedMediaInfo(const QJsonObject &root,
                                 MediaProvider provider) {
   QJsonObject out;
