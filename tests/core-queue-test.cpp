@@ -157,6 +157,62 @@ exit 1
   check(snapshot(s).value("queue").toObject().value("items").toArray()==QJsonArray{first,second},"repeat setting leaves queue unchanged");
   command(s,"repeat",0);
   check(waitFor([&]{return mode(s)==0;}),"repeat off persisted");
+  auto moderate=[&](const char *op,QString expected={},int row=-1,int target=-1){
+    calldata_t c;calldata_init(&c);
+    calldata_set_string(&c,"op",op);
+    calldata_set_string(&c,"expected",qPrintable(expected));
+    calldata_set_int(&c,"row",row);calldata_set_int(&c,"target",target);
+    check(proc_handler_call(obs_source_get_proc_handler(s),"streaming_media_moderate_v1",&c),"moderation proc");
+    auto status=QString::fromUtf8(calldata_string(&c,"status"));
+    auto id=QString::fromUtf8(calldata_string(&c,"requestId"));
+    calldata_free(&c);
+    if(status=="pending"){
+      check(!id.isEmpty(),"moderation receipt");
+      check(waitFor([&]{
+        calldata_t r;calldata_init(&r);calldata_set_string(&r,"requestId",qPrintable(id));
+        proc_handler_call(obs_source_get_proc_handler(s),"streaming_media_request_status",&r);
+        status=QString::fromUtf8(calldata_string(&r,"status"));calldata_free(&r);
+        return status!="pending";
+      }),"moderation receipt completed");
+    }
+    return status;
+  };
+  auto enable=[&](bool intake,bool control){
+    auto *d=obs_data_create();
+    obs_data_set_bool(d,"remote_requests",intake);
+    obs_data_set_bool(d,"remote_controls",control);
+    obs_source_update(s,d);obs_data_release(d);
+  };
+  auto expectedItems=[&]{
+    return QString::fromUtf8(QJsonDocument(snapshot(s).value("queue").toObject().value("items").toArray()).toJson(QJsonDocument::Compact));
+  };
+  check(moderate("clear",expectedItems())=="disabled","moderation default off");
+  enable(true,false);
+  check(moderate("clear",expectedItems())=="disabled","intake alone does not grant moderation");
+  enable(false,true);
+  check(moderate("clear",expectedItems())=="disabled","intake permission required");
+  enable(true,true);
+  check(moderate("load")=="invalid","arbitrary operation rejected");
+  check(moderate("move",expectedItems(),0,100)=="invalid","invalid target rejected");
+  check(moderate("remove","[]",0)=="stale","stale queue rejected");
+  check(moderate("move",expectedItems(),0,1)=="applied","reorder applied");
+  check(snapshot(s).value("queue").toObject().value("items").toArray()==QJsonArray{second,first},"reordered queue");
+  check(moderate("remove",expectedItems(),0)=="applied","remove applied");
+  check(moderate("auto_advance_off")=="applied","autoplay off applied");
+  check(waitFor([&]{return !snapshot(s).value("queue").toObject().value("autoAdvance").toBool();}),"autoplay off");
+  check(moderate("next")=="applied","next applied");
+  check(waitFor([&]{auto q=snapshot(s).value("queue").toObject();return q.value("current").toString()==first&&q.value("items").toArray().isEmpty();}),"next dispatched");
+  check(moderate("stop")=="applied","stop applied");
+  check(waitFor([&]{return obs_source_media_get_state(s)==OBS_MEDIA_STATE_STOPPED;}),"stop dispatched");
+  check(moderate("next")=="invalid","empty next rejected");
+  check(moderate("play")=="applied","play dispatch");
+  check(waitFor([&]{return obs_source_media_get_state(s)==OBS_MEDIA_STATE_ERROR;}),"synthetic extractor reached error after play");
+  check(moderate("restart")=="applied","restart dispatch");
+  check(waitFor([&]{return obs_source_media_get_state(s)==OBS_MEDIA_STATE_ERROR;}),"synthetic extractor reached error after restart");
+  check(moderate("pause")=="applied","pause dispatch");
+  check(moderate("stop")=="applied","final stop");
+
+  enable(false,false);
   // Exercise opt-in behavior on real OBS settings, source tick and worker.
   const auto item=[](const char *id){return QString("https://www.youtube.com/watch?v=")+id;};
   const auto bad=item("private0001");

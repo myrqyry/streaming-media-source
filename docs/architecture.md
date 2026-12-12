@@ -214,6 +214,23 @@ already exited or after an OBS crash, or bound Qt's internal pipe buffering.
 Windows retains direct-child termination pending Job Object qualification;
 macOS process-group behavior has not been tested on that host.
 
+## Trusted WebSocket moderation
+
+The existing vendor adapter maps a fixed set of transport and queue
+moderation operations to the additive source procedure
+`streaming_media_moderate_v1`. Admission and source-tick processing
+both require request intake and separate moderator permission. Commands
+share the existing bounded queue and receipt store. Queue edits compare
+the caller's complete ordered observed list against the current
+serialized queue before applying; stale indices cannot silently edit a
+different entry. Existing local procedures and submission semantics
+are unchanged. GetPlaybackHealth projects only health fields from the
+unified receipt. Existing OBS authentication is the trust boundary; the
+source flags do not restrict generic OBS WebSocket requests. Receipt
+completion is dispatch/application evidence, not provider playback
+qualification. The native Core module exposes the source proc but does
+not register any WebSocket vendor or network service.
+
 ## Revision-aware dock snapshot, version 1
 
 Both modules expose the additive `streaming_media_snapshot_v1` source

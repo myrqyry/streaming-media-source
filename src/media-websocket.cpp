@@ -1,6 +1,8 @@
 #include "media-websocket.hpp"
 #include "media-queue.hpp"
 #include <QString>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <memory>
 #include <obs-module.h>
 #include <obs-websocket-api.h>
@@ -37,6 +39,8 @@ void listSources(obs_data_t *, obs_data_t *response, void *) {
         auto settings = obs_source_get_settings(s);
         obs_data_set_bool(item, "acceptRequests",
                           obs_data_get_bool(settings, "remote_requests"));
+        obs_data_set_bool(item, "acceptControls",
+            obs_data_get_bool(settings,"remote_requests") && obs_data_get_bool(settings,"remote_controls"));
         obs_data_release(settings);
         obs_data_array_push_back(static_cast<obs_data_array_t *>(p), item);
         obs_data_release(item);
@@ -107,10 +111,88 @@ void queueStatus(obs_data_t *request, obs_data_t *response, void *) {
                     obs_data_get_bool(settings, "remote_requests"));
   obs_data_set_bool(response, "autoAdvance",
                     obs_data_get_bool(settings, "auto_advance"));
+  obs_data_set_bool(response,"acceptControls",
+      obs_data_get_bool(settings,"remote_requests") && obs_data_get_bool(settings,"remote_controls"));
   obs_data_set_string(response, "currentUrl",
                       obs_data_get_string(settings, "url"));
   obs_data_release(settings);
   status(response, "ok");
+}
+void playbackHealth(obs_data_t *request, obs_data_t *response, void *) {
+  auto s=target(request);
+  if(!s){status(response,"source_not_found");return;}
+  calldata_t c;calldata_init(&c);
+  calldata_set_int(&c,"seenRev",0);
+  if(proc_handler_call(obs_source_get_proc_handler(s.get()),"streaming_media_snapshot_v1",&c) &&
+     calldata_int(&c,"rev")>0){
+    obs_data_set_string(response,"phase",calldata_string(&c,"phase"));
+    for(auto name:{"sampleAgeMs","progressAgeMs","recoveryAttempts","episodes",
+                   "observedMs","currentMs","queuedUs","overflowDrops"})
+      obs_data_set_int(response,name,calldata_int(&c,name));
+    status(response,"ok");
+  }else status(response,"unavailable");
+  calldata_free(&c);
+}
+bool integerField(obs_data_t *request,const char *name,int64_t &value){
+  auto *item=obs_data_item_byname(request,name);
+  const bool valid=item&&obs_data_item_gettype(item)==OBS_DATA_NUMBER&&
+      obs_data_item_numtype(item)==OBS_DATA_NUM_INT;
+  if(item)obs_data_item_release(&item);
+  if(valid)value=obs_data_get_int(request,name);
+  return valid;
+}
+void moderate(obs_source_t *source,obs_data_t *response,const QString &op,
+              const QString &expected={},int64_t row=-1,int64_t dest=-1){
+  calldata_t c;calldata_init(&c);
+  calldata_set_string(&c,"op",qPrintable(op));
+  calldata_set_string(&c,"expected",qPrintable(expected));
+  calldata_set_int(&c,"row",row);calldata_set_int(&c,"target",dest);
+  if(proc_handler_call(obs_source_get_proc_handler(source),"streaming_media_moderate_v1",&c)){
+    auto result=calldata_string(&c,"status");
+    status(response,result?result:"unavailable");
+    auto id=calldata_string(&c,"requestId");
+    if(id&&*id)obs_data_set_string(response,"requestId",id);
+  }else status(response,"unavailable");
+  calldata_free(&c);
+}
+void controlPlayback(obs_data_t *request,obs_data_t *response,void *){
+  auto s=target(request);
+  if(!s){status(response,"source_not_found");return;}
+  const auto op=QString::fromUtf8(obs_data_get_string(request,"action"));
+  if(!QStringList{"play","pause","stop","next","restart","auto_advance_on","auto_advance_off"}.contains(op)){
+    status(response,"invalid");return;
+  }
+  moderate(s.get(),response,op);
+}
+void modifyQueue(obs_data_t *request,obs_data_t *response,void *){
+  auto s=target(request);
+  if(!s){status(response,"source_not_found");return;}
+  const auto op=QString::fromUtf8(obs_data_get_string(request,"op"));
+  int64_t row=-1,dest=-1;
+  if(!QStringList{"remove","move","clear"}.contains(op) ||
+     (op!="clear"&&!integerField(request,"row",row)) ||
+     (op=="move"&&!integerField(request,"target",dest))){
+    status(response,"invalid");return;
+  }
+  // Require the caller's exact observed queue, including duplicate rows.
+  auto *items=obs_data_get_array(request,"expectedItems");
+  if(!items||obs_data_array_count(items)>100){
+    if(items)obs_data_array_release(items);
+    status(response,"invalid");return;
+  }
+  QJsonArray expected;
+  bool valid=true;
+  for(size_t i=0;i<obs_data_array_count(items);++i){
+    auto *item=obs_data_array_item(items,i);
+    auto url=QString::fromUtf8(obs_data_get_string(item,"url"));
+    obs_data_release(item);
+    if(url.isEmpty()||url.size()>2048){valid=false;break;}
+    expected.append(url);
+  }
+  obs_data_array_release(items);
+  auto json=QString::fromUtf8(QJsonDocument(expected).toJson(QJsonDocument::Compact));
+  if(!valid||json.size()>100000){status(response,"invalid");return;}
+  moderate(s.get(),response,op,json,row,dest);
 }
 } // namespace
 void registerMediaWebsocket() {
@@ -133,6 +215,9 @@ void registerMediaWebsocket() {
   ok = obs_websocket_vendor_register_request(vendor, "GetQueue", queueStatus,
                                              nullptr) &&
        ok;
+  ok=obs_websocket_vendor_register_request(vendor,"GetPlaybackHealth",playbackHealth,nullptr)&&ok;
+  ok=obs_websocket_vendor_register_request(vendor,"ControlPlayback",controlPlayback,nullptr)&&ok;
+  ok=obs_websocket_vendor_register_request(vendor,"ModifyQueue",modifyQueue,nullptr)&&ok;
   blog(ok ? LOG_INFO : LOG_WARNING,
        "[streaming-media] WebSocket vendor registration %s",
        ok ? "ready" : "incomplete");

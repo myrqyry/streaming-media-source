@@ -50,6 +50,13 @@ def result(receipt):
         time.sleep(0.1)
     raise RuntimeError("request did not complete")
 
+if "--create-fixture" in sys.argv[2:]:
+    assert not vendor("ListSources")["sources"], "test profile must be empty"
+    scene = call("GetCurrentProgramScene", {})["currentProgramSceneName"]
+    call("CreateInput", {"sceneName": scene, "inputName": "Isolated streaming test",
+                         "inputKind": "streaming_media_youtube", "inputSettings": {},
+                         "sceneItemEnabled": True})
+
 sources = vendor("ListSources")["sources"]
 assert len(sources) == 1, sources
 source = sources[0]["sourceUuid"]
@@ -70,5 +77,57 @@ assert snapshot["items"] == [{"url":"https://www.youtube.com/watch?v=jNQXAC9IVRw
 assert snapshot["currentUrl"] == "" and not snapshot["autoAdvance"]
 call("SetInputSettings", {"inputName": name, "inputSettings": {"remote_requests": False}, "overlay": True})
 assert vendor("SubmitVideo", sourceUuid=source, url="https://youtu.be/aqz-KE-bpKQ")["status"] == "disabled"
-print("WEBSOCKET PASS: auth, discovery, opt-in, invalid URL, target validation, receipt, queue, duplicate, no autoplay, disable")
+health = vendor("GetPlaybackHealth", sourceUuid=source)
+assert health["status"] == "ok" and isinstance(health["phase"], str), health
+assert all(isinstance(health[key], int) for key in ("sampleAgeMs", "progressAgeMs", "episodes", "queuedUs"))
+def control(action):
+    return vendor("ControlPlayback", sourceUuid=source, action=action)
+def edit(op, items, **args):
+    return vendor("ModifyQueue", sourceUuid=source, op=op, expectedItems=items, **args)
+def applied(receipt):
+    assert receipt["status"] == "pending", receipt
+    assert result(receipt["requestId"]) == "applied", receipt
+assert control("stop")["status"] == "disabled"
+call("SetInputSettings", {"inputName": name, "inputSettings": {"remote_requests": True}, "overlay": True})
+assert not vendor("GetQueue", sourceUuid=source)["acceptControls"]
+assert control("next")["status"] == "disabled"
+call("SetInputSettings", {"inputName": name, "inputSettings": {"remote_controls": True}, "overlay": True})
+assert vendor("GetQueue", sourceUuid=source)["acceptControls"]
+assert control("load")["status"] == "invalid"
+stale_remove = edit("remove", [], row=0)
+assert result(stale_remove["requestId"]) == "stale"
+stale = edit("clear", [])
+assert result(stale["requestId"]) == "stale"
+receipt = vendor("SubmitVideo", sourceUuid=source, url="https://youtu.be/aqz-KE-bpKQ")
+assert result(receipt["requestId"]) == "queued"
+items = vendor("GetQueue", sourceUuid=source)["items"]
+assert len(items) == 2
+assert edit("move", items, row=0, target=100)["status"] == "invalid"
+assert edit("remove", items, row=0.5)["status"] == "invalid"
+applied(edit("move", items, row=0, target=1))
+items2 = vendor("GetQueue", sourceUuid=source)["items"]
+assert items2 == items[::-1]
+applied(edit("remove", items2, row=1))
+applied(control("auto_advance_on"))
+assert vendor("GetQueue", sourceUuid=source)["autoAdvance"]
+applied(control("auto_advance_off"))
+applied(control("next"))
+assert vendor("GetQueue", sourceUuid=source)["currentUrl"] == items2[0]["url"]
+applied(control("stop"))
+assert vendor("GetQueue", sourceUuid=source)["items"] == []
+assert result(control("next")["requestId"]) == "invalid"
+# The isolated extractor deliberately fails. Verify transport admission
+# and completion, not successful decoding, for these three actions.
+applied(control("play"))
+applied(control("pause"))
+applied(control("restart"))
+applied(control("stop"))
+
+receipt = vendor("SubmitVideo", sourceUuid=source, url=url)
+assert result(receipt["requestId"]) == "queued"
+applied(edit("clear", vendor("GetQueue", sourceUuid=source)["items"]))
+call("SetInputSettings", {"inputName": name, "inputSettings": {"remote_controls": False, "remote_requests": False}, "overlay": True})
+assert control("stop")["status"] == "disabled"
+assert vendor("GetPlaybackHealth", sourceUuid=source)["status"] == "ok"
+print("WEBSOCKET PASS: auth, discovery, submission, health, separate opt-ins, stale queue, reorder, remove, clear, autoplay, next, stop, disable")
 ws.close()

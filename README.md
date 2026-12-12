@@ -89,7 +89,7 @@ See [CI and package verification](docs/ci.md) and [release readiness](RELEASE_CH
 
 ## Integrations
 
-Trusted OBS WebSocket clients can discover sources, submit queue requests and check request receipts using the existing authenticated OBS server. Requests are opt-in per source. No additional server or listening port is created.
+Trusted OBS WebSocket clients can discover sources, submit queue requests, read playback health and check request receipts using the existing authenticated OBS server. A separate default-off source permission enables trusted playback and queue moderation controls in addition to request intake. No additional server or listening port is created.
 
 [WebSocket API and example](docs/websocket.md)
 

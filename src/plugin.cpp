@@ -68,6 +68,7 @@ struct QueueCommand {
   int row = -1, target = -1;
   QString requestId;
   QString expectedQueue; // Checked local host command, empty for legacy callers.
+  bool moderation = false;
 };
 struct Result {
   Request req;
@@ -950,6 +951,48 @@ struct Source {
     calldata_set_string(call,"status","pending");
   }
 #endif
+  static void moderateProc(void *data, calldata_t *call) {
+    auto s = static_cast<Source *>(data);
+    auto *settings = obs_source_get_settings(s->parent);
+    const bool enabled = obs_data_get_bool(settings,"remote_requests") &&
+                         obs_data_get_bool(settings,"remote_controls");
+    obs_data_release(settings);
+    calldata_set_string(call,"status",enabled?"invalid":"disabled");
+    if (!enabled) return;
+    QueueCommand cmd;
+    cmd.op=QString::fromUtf8(calldata_string(call,"op"));
+    const auto row=calldata_int(call,"row"), target=calldata_int(call,"target");
+    const bool edit=cmd.op=="remove"||cmd.op=="move"||cmd.op=="clear";
+    if (!edit && !QStringList{"play","pause","stop","restart","next",
+                               "auto_advance_on","auto_advance_off"}.contains(cmd.op)) return;
+    if (edit) {
+      cmd.expectedQueue=QString::fromUtf8(calldata_string(call,"expected"));
+      if (cmd.expectedQueue.size()>100000 || cmd.expectedQueue.isEmpty()) return;
+      auto doc=QJsonDocument::fromJson(cmd.expectedQueue.toUtf8());
+      if (!doc.isArray() || doc.array().size()>100) return;
+      for(auto item:doc.array()) if(!item.isString() || item.toString().size()>2048) return;
+      cmd.expectedQueue=QString::fromUtf8(doc.toJson(QJsonDocument::Compact));
+      if (cmd.op!="clear" && (row<0||row>=100)) return;
+      if (cmd.op=="move" && (target<0||target>=100||target==row)) return;
+      cmd.row=int(row);cmd.target=int(target);
+    }
+    cmd.moderation=true;
+    std::lock_guard<std::mutex> lock(s->mutex);
+    calldata_set_string(call,"status","busy");
+    if(s->closing||s->commands.size()>=64)return;
+    while(s->requestOrder.size()>=256){
+      auto it=std::find_if(s->requestOrder.begin(),s->requestOrder.end(),[&](const QString &id){return s->requestResults.value(id)!="pending";});
+      if(it==s->requestOrder.end())return;
+      s->requestResults.remove(*it);s->requestOrder.erase(it);
+    }
+    cmd.requestId=QUuid::createUuid().toString(QUuid::WithoutBraces);
+    s->requestOrder.append(cmd.requestId);
+    s->requestResults.insert(cmd.requestId,"pending");
+    calldata_set_string(call,"requestId",qPrintable(cmd.requestId));
+    s->invalidateLookaheadLocked();
+    s->commands.push_back(std::move(cmd));
+    calldata_set_string(call,"status","pending");
+  }
   static void submitProc(void *data, calldata_t *call) {
     auto s = static_cast<Source *>(data);
     auto url = QString::fromUtf8(calldata_string(call, "url")).trimmed();
@@ -1230,6 +1273,26 @@ struct Source {
                        : failed ? P::Error : finished ? P::Ended : P::Idle;
     playbackHealth.observe(nowMs(), gen, serial, phase, 0, recovery.attempts());
   }
+  void setPaused(bool paused) {
+    auto s = this;
+    s->desiredPaused = paused;
+    if (paused) s->invalidateLookahead();
+    if (paused && s->resumeGate && !s->segmentSeeking)
+      s->startupHold = true;
+    {
+      std::lock_guard<std::mutex> lock(s->mutex);
+      if (s->bookmarkEpoch && s->bookmark.mode != ResumeMode::Stopped)
+        s->bookmark.mode = paused ? ResumeMode::Paused : ResumeMode::Playing;
+    }
+    if (s->segmentVod || s->segmentSeeking)
+      s->segmentPaused = paused;
+    if (s->segmentSeeking && (!s->accept || s->resumeGate))
+      return;
+    if (s->accept && !s->resumeGate)
+      obs_source_media_play_pause(s->child, paused);
+    else if (!paused && !s->loading && !s->resumeGate)
+      s->reload();
+  }
   void processQueue() {
     std::deque<QueueCommand> local;
     std::optional<SkipTicket> skip;
@@ -1476,11 +1539,13 @@ struct Source {
     auto mode = repeatMode(obs_data_get_int(settings, "repeat_mode"));
     const auto initialMode = mode;
     bool remoteEnabled = obs_data_get_bool(settings, "remote_requests");
+    const bool moderatorEnabled = remoteEnabled && obs_data_get_bool(settings,"remote_controls");
     const bool skipEnabled = obs_data_get_bool(settings, "skip_unavailable");
     obs_data_release(settings);
     auto initialUrl = url;
     bool initialAuto = autoAdvance, load = false;
     QList<QPair<QString, QString>> receipts;
+    bool transportIntent = false;
     // Commands are serialized on the OBS video thread; stale indexed actions
     // cannot silently target another entry after a queue change.
     for (const auto &c : local) {
@@ -1488,6 +1553,38 @@ struct Source {
         return c.row >= 0 && c.row < q.items().size() &&
                q.items()[c.row] == c.url;
       };
+      if (c.moderation) {
+        QString outcome="applied";
+        if (!moderatorEnabled) outcome="disabled";
+        else if (!c.expectedQueue.isEmpty() && c.expectedQueue!=q.serialize()) outcome="stale";
+        else if(c.op=="remove") {
+          if(q.take(c.row).isEmpty())outcome="invalid";
+        } else if(c.op=="move") {
+          if(!q.move(c.row,c.target))outcome="invalid";
+        } else if(c.op=="clear") q=MediaQueue{};
+        else if(c.op=="auto_advance_on"||c.op=="auto_advance_off")
+          autoAdvance=c.op=="auto_advance_on";
+        else if(c.op=="next") {
+          auto chosen=q.take(0);
+          if(chosen.isEmpty())outcome="invalid";
+          else {url=chosen;load=true;transportIntent=true;}
+        } else if(c.op=="stop") {
+          // An earlier selection in this batch can still be committed, but
+          // do not claim a stop succeeded while its deferred load is pending.
+          if(load)outcome="busy";
+          else {transportIntent=true;cancel();markStopped();}
+        } else if(c.op=="play"||c.op=="pause"||c.op=="restart") {
+          if(load)outcome="busy";
+          else if(url.isEmpty())outcome="invalid";
+          else {
+            transportIntent=true;
+            if(c.op=="restart") reload();
+            else setPaused(c.op=="pause");
+          }
+        } else outcome="invalid";
+        receipts.append({c.requestId,outcome});
+        continue;
+      }
 #ifdef STREAMING_MEDIA_CORE_ONLY
       if(!c.expectedQueue.isEmpty()){
         QString outcome="applied";
@@ -1564,7 +1661,7 @@ struct Source {
       }
     }
     bool naturalLoad = false;
-    if (ended && !load && finished && !desiredPaused) {
+    if (ended && !load && !transportIntent && finished && !desiredPaused) {
       std::lock_guard<std::mutex> lock(mutex);
       if (endedGeneration == epoch.load() && commands.empty() &&
           !pendingSegmentSeek && current.url == url.trimmed() &&
@@ -2040,6 +2137,7 @@ void defaults(obs_data_t *s) {
   obs_data_set_default_bool(s, "prefetch_next", false);
   obs_data_set_default_bool(s, "skip_unavailable", false);
   obs_data_set_default_bool(s, "remote_requests", false);
+  obs_data_set_default_bool(s, "remote_controls", false);
 }
 obs_properties_t *properties(void *) {
   auto p = obs_properties_create();
@@ -2084,6 +2182,11 @@ obs_properties_t *properties(void *) {
                           "Resume playback on OBS startup");
   obs_properties_add_bool(p, "remote_requests",
                           "Accept WebSocket video requests");
+  auto *remoteControl = obs_properties_add_bool(p,"remote_controls",
+      "Allow trusted WebSocket playback and queue controls");
+  obs_property_set_long_description(remoteControl,
+      "Requires Accept WebSocket video requests. Off by default. "
+      "Only enable for trusted authenticated OBS controllers.");
   return p;
 }
 obs_properties_t *audioProperties(void *data) {
@@ -2168,6 +2271,9 @@ void *create(obs_data_t *settings, obs_source_t *parent) {
                    Source::previewProc, s);
   proc_handler_add(proc, "void streaming_media_info(out string json)",
                    Source::infoProc, s);
+  proc_handler_add(proc,
+      "void streaming_media_moderate_v1(string op, string expected, int row, int target, out string requestId, out string status)",
+      Source::moderateProc,s);
   proc_handler_add(proc,
                    "void streaming_media_submit(string url, out string "
                    "requestId, out string status)",
@@ -2266,26 +2372,7 @@ void stop(void *p) {
   self(p)->markStopped();
 }
 void next(void *p) { self(p)->enqueue({"next", {}, -1, -1}); }
-void pause(void *p, bool paused) {
-  auto s = self(p);
-  s->desiredPaused = paused;
-  if (paused) s->invalidateLookahead();
-  if (paused && s->resumeGate && !s->segmentSeeking)
-    s->startupHold = true;
-  {
-    std::lock_guard<std::mutex> lock(s->mutex);
-    if (s->bookmarkEpoch && s->bookmark.mode != ResumeMode::Stopped)
-      s->bookmark.mode = paused ? ResumeMode::Paused : ResumeMode::Playing;
-  }
-  if (s->segmentVod || s->segmentSeeking)
-    s->segmentPaused = paused;
-  if (s->segmentSeeking && (!s->accept || s->resumeGate))
-    return;
-  if (s->accept && !s->resumeGate)
-    obs_source_media_play_pause(s->child, paused);
-  else if (!paused && !s->loading && !s->resumeGate)
-    s->reload();
-}
+void pause(void *p, bool paused) { self(p)->setPaused(paused); }
 void activate(void *p) {
   auto s = self(p);
   bool r;
