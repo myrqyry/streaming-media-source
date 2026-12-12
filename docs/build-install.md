@@ -90,12 +90,16 @@ yt-dlp plus supported JavaScript engine. The install is local; no packages
 are installed globally. Runtime pins are intentionally explicit and
 downloaded assets are checked against recorded upstream SHA-256 digests.
 The dock's media engine menu offers **Check for extractor updates** and
-**Use bundled extractor**. Updates are fetched only on request from the
-official stable yt-dlp release, verified against the release asset SHA-256
-and size, and version-checked before activation. The updated executable
-is stored in the OBS plugin configuration directory; the original bundle
+**Use original extractor**. Managed updates are available for complete
+bundled or manual runtime pairs on Linux x86_64, Windows x64 and macOS
+Intel/Apple Silicon. Updates are fetched only on request from the official
+stable yt-dlp release, verified against the release asset SHA-256 and size,
+and version-checked before activation. The updated executable is stored
+separately in the OBS plugin configuration directory; the original pair
 remains untouched. The next resolution uses the new engine without an OBS
-restart. Use the bundled extractor to roll back. Deno remains pinned.
+restart. Use the original extractor option to roll back. Deno remains a
+separate manual update (pinned for the bundled Linux build). Windows and
+macOS updater execution still needs native qualification.
 See [third-party runtime notices](../third-party/README.md) and the release
 checklist before distributing binaries.
 

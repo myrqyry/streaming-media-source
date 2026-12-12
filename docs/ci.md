@@ -7,8 +7,16 @@ header pins, four required license notices and Linux image-runtime test.
 Linux uses Release and 12 required tests; native uses RelWithDebInfo and
 11 required tests, with the original 60/90-second per-test timeouts.
 No bundled yt-dlp/Deno executables or automatic releases. Existing
-Linux-only live playback harness remains separate. This candidate requires
-hosted qualification.
+Linux-only live playback harness remains separate. The completed ten-item
+enhancement candidate has passed a clean Linux Release build with the
+optional Core module (18/18 CTests), pinned shared-engine adapter contracts,
+exact source export, module-only shared caller staging, and separate local
+bundled/system-runtime package checks. The staged bundled module using
+verified Deno 2.9.9 and yt-dlp 2026.11.23 passed native Twitch indexed VOD
+playback, dock and external pause/resume, seek, audio and teardown.
+The existing minimum test floors are unchanged; this local result is not
+the hosted OBS 32/33 eight-target matrix or a binary redistribution review.
+The new candidate still requires hosted qualification.
 
 Local qualification from this checkout: build the pinned shared engine
 and use a fresh runner directory with `OBS_CI_ENGINE_ROOT`, `ENGINE_REVISION`,
