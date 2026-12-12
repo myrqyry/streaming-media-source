@@ -6,6 +6,10 @@
 #include <algorithm>
 #include <chrono>
 #include <functional>
+#ifdef Q_OS_UNIX
+#include <signal.h>
+#include <unistd.h>
+#endif
 
 enum class ProcessState { Exited, Crashed, StartFailed, Cancelled, TimedOut, OutputLimit };
 struct ProcessResult {
@@ -13,6 +17,33 @@ struct ProcessResult {
   int exitCode = -1;
   QByteArray output, diagnostics;
 };
+
+// Configure before start(). Only the process created by this invocation
+// and children that remain in its group are owned by the caller.
+inline void configureOwnedProcess(QProcess &process) {
+#ifdef Q_OS_UNIX
+  process.setChildProcessModifier([] {
+    if (::setpgid(0, 0) != 0)
+      ::_exit(127);
+  });
+#else
+  (void)process;
+#endif
+}
+inline void killOwnedProcess(QProcess &process) {
+  if (process.state() == QProcess::NotRunning)
+    return;
+#ifdef Q_OS_UNIX
+  // Never retain a PID after Qt has reaped the group leader, or signal
+  // the group unless the live child is verified as its leader.
+  const auto pid = static_cast<pid_t>(process.processId());
+  if (pid > 0 && ::getpgid(pid) == pid) {
+    if (::kill(-pid, SIGKILL) == 0)
+      return;
+  }
+#endif
+  process.kill();
+}
 
 // Worker-thread utility: no shell, no event-loop dependency, no output logging.
 // Cap retained bytes even when the child exits before the first polling cycle.
@@ -41,15 +72,21 @@ inline ProcessResult runBoundedProcess(
     return result;
   }
   QProcess process;
+  configureOwnedProcess(process);
   process.setProcessEnvironment(environment);
   auto stop = [&] {
     if (process.state() == QProcess::NotRunning)
       return;
+#ifdef Q_OS_UNIX
+    killOwnedProcess(process);
+    process.waitForFinished(1000);
+#else
     process.terminate();
     if (!process.waitForFinished(150)) {
       process.kill();
       process.waitForFinished(1000);
     }
+#endif
   };
   auto drain = [&] {
     auto bytes = process.readAllStandardOutput();

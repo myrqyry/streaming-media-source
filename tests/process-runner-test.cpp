@@ -2,6 +2,11 @@
 #include "extractor-proxy.hpp"
 #include "playback-proxy.hpp"
 #include <QCoreApplication>
+#include <QTemporaryDir>
+#include <QFile>
+#ifdef Q_OS_UNIX
+#include <unistd.h>
+#endif
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -12,6 +17,25 @@ static void check(bool ok, const char *message) {
 }
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
+#ifdef Q_OS_UNIX
+  // The child is deliberately short lived even on the failing baseline.
+  if (argc == 4 && QByteArray(argv[1]) == "tree") {
+    const pid_t pid = fork();
+    if (pid < 0) return 3;
+    if (pid == 0) {
+      std::this_thread::sleep_for(milliseconds(800));
+      QFile escaped(QString::fromUtf8(argv[3]));
+      if (escaped.open(QIODevice::WriteOnly)) escaped.write("survived");
+      escaped.close();
+      _exit(0);
+    }
+    QFile ready(QString::fromUtf8(argv[2]));
+    if (!ready.open(QIODevice::WriteOnly)) return 4;
+    ready.write("spawned");ready.close();
+    std::this_thread::sleep_for(seconds(4));
+    return 0;
+  }
+#endif
   if (argc == 2) {
     QByteArray mode(argv[1]);
     if (mode == "flood") {
@@ -126,6 +150,37 @@ int main(int argc, char **argv) {
   start = steady_clock::now();
   check(run("sleep", 3000, [&] { return steady_clock::now()-start > milliseconds(100); }).state ==
         ProcessState::Cancelled, "cancel running child");
+#ifdef Q_OS_UNIX
+  QTemporaryDir fixture;
+  check(fixture.isValid(), "process tree fixture");
+  for (bool cancel : {true, false}) {
+    const auto ready=fixture.filePath(cancel ? "cancel-ready" : "timeout-ready");
+    const auto escaped=fixture.filePath(cancel ? "cancel-escaped" : "timeout-escaped");
+    auto tree=runBoundedProcess(self, {"tree",ready,escaped},
+        steady_clock::now()+milliseconds(350),1024,128,
+        [&]{return cancel&&QFile::exists(ready);});
+    check(QFile::exists(ready),"real child was spawned");
+    check(tree.state==(cancel?ProcessState::Cancelled:ProcessState::TimedOut),"tree interrupted");
+    std::this_thread::sleep_for(milliseconds(950));
+    check(!QFile::exists(escaped),"descendant must not survive interruption");
+  }
+  // Exercise the nonblocking QProcess lifecycle shared by the dock and
+  // temporary media download, not just the synchronous runner wrapper.
+  const auto ready=fixture.filePath("direct-ready");
+  const auto escaped=fixture.filePath("direct-escaped");
+  QProcess direct;
+  configureOwnedProcess(direct);
+  direct.start(self,{"tree",ready,escaped});
+  check(direct.waitForStarted(1000),"direct process started");
+  const auto deadline=steady_clock::now()+seconds(1);
+  while(!QFile::exists(ready)&&steady_clock::now()<deadline)
+    std::this_thread::sleep_for(milliseconds(10));
+  check(QFile::exists(ready),"direct descendant spawned");
+  killOwnedProcess(direct);
+  check(direct.waitForFinished(1000),"direct process reaped");
+  std::this_thread::sleep_for(milliseconds(950));
+  check(!QFile::exists(escaped),"direct descendant must not survive interruption");
+#endif
   check(runBoundedProcess(self + ".missing", {}, steady_clock::now()+seconds(2),
                            1024, 128, [] { return false; }).state ==
         ProcessState::StartFailed, "missing executable");

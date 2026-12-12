@@ -8,6 +8,7 @@
 #include "playlist-metadata.hpp"
 #include "preview-frame.hpp"
 #include "runtime-update.hpp"
+#include "process-runner.hpp"
 #include <QApplication>
 #include <QBuffer>
 #include <QCache>
@@ -324,7 +325,7 @@ class MediaDock : public QWidget {
     auto p = importProcess;
     importProcess = nullptr;
     disconnect(p, nullptr, this, nullptr);
-    p->kill();
+    killOwnedProcess(*p);
     p->waitForFinished(1000);
     p->deleteLater();
     importBytes.clear();
@@ -412,6 +413,7 @@ class MediaDock : public QWidget {
     importPlay = immediate;
     importBytes.clear();
     auto p = new QProcess(this);
+    configureOwnedProcess(*p);
     importProcess = p;
     p->setProcessEnvironment(*environment);
     p->setProgram(engine.extractor);
@@ -1056,7 +1058,7 @@ class MediaDock : public QWidget {
     auto p = metadataProcess;
     metadataProcess = nullptr;
     disconnect(p, nullptr, this, nullptr);
-    p->kill();
+    killOwnedProcess(*p);
     p->waitForFinished(1000);
     p->deleteLater();
     metadataBytes.clear();
@@ -1074,6 +1076,7 @@ class MediaDock : public QWidget {
       return;
     }
     auto p = new QProcess(this);
+    configureOwnedProcess(*p);
     p->setProcessEnvironment(*environment);
     metadataProcess = p;
     metadataBytes.clear();
@@ -1089,7 +1092,7 @@ class MediaDock : public QWidget {
       auto bytes = p->readAllStandardOutput();
       if (metadataBytes.size() + bytes.size() > 4 * 1024 * 1024) {
         metadataOverflow = true;
-        p->kill();
+        killOwnedProcess(*p);
       } else if (!metadataOverflow)
         metadataBytes += bytes;
       p->readAllStandardError();
@@ -1135,7 +1138,7 @@ class MediaDock : public QWidget {
     QTimer::singleShot(20000, p, [this, p] {
       if (metadataProcess == p) {
         metadataOverflow = true;
-        p->kill();
+        killOwnedProcess(*p);
       }
     });
     p->start();

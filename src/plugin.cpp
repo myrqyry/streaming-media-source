@@ -396,6 +396,7 @@ struct Source {
         return m;
       auto path = cache->filePath("clip.mp4");
       QProcess downloader;
+      configureOwnedProcess(downloader);
       downloader.setProcessEnvironment(*environment);
       downloader.setProgram(engine.extractor);
       downloader.setArguments({"--ignore-config",
@@ -422,15 +423,18 @@ struct Source {
       downloader.setStandardOutputFile(QProcess::nullDevice());
       downloader.setStandardErrorFile(QProcess::nullDevice());
       downloader.start();
-      if (!downloader.waitForStarted(1500))
+      if (!downloader.waitForStarted(1500)) {
+        killOwnedProcess(downloader);
+        downloader.waitForFinished(1000);
         continue;
+      }
       bool aborted = false;
       while (downloader.state() != QProcess::NotRunning) {
         downloader.waitForFinished(50);
         if (closing || epoch != r.id ||
             std::chrono::steady_clock::now() >= deadline ||
             QFileInfo(path).size() > TikTokDownloadLimit) {
-          downloader.kill();
+          killOwnedProcess(downloader);
           downloader.waitForFinished(1000);
           aborted = true;
           break;

@@ -107,9 +107,16 @@ current actions are next, auto-advance-on and auto-advance-off.
 
 Resolution and managed runtime validation use the same worker-thread
 process runner with a monotonic deadline, cancellation, bounded retained
-stdout and stderr tail, and terminate/kill escalation. This does not yet
-provide OS-level process-tree containment or a hard bound on Qt's internal
-pipe buffering.
+stdout and stderr tail. On POSIX, each owned extractor process starts
+in its own process group; cancellation and timeout kill that group while
+its leader is still owned by QProcess. The same mechanism is used by
+playlist imports, provider metadata requests and temporary TikTok downloads.
+The Linux regression exercises actual spawned descendants on cancellation,
+timeout and direct QProcess termination. This does not contain processes
+that deliberately leave the group, guarantee cleanup after the leader has
+already exited or after an OBS crash, or bound Qt's internal pipe buffering.
+Windows retains direct-child termination pending Job Object qualification;
+macOS process-group behavior has not been tested on that host.
 
 ## Local playback health, version 1
 
