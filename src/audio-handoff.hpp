@@ -1,12 +1,10 @@
 #pragma once
+#include "runtime/weighted-handoff.hpp"
 #include <algorithm>
 #include <array>
-#include <atomic>
-#include <condition_variable>
 #include <cstdint>
 #include <cstring>
 #include <functional>
-#include <mutex>
 #include <obs.h>
 #include <thread>
 #include <vector>
@@ -29,40 +27,24 @@ class AudioHandoff {
   static uint64_t durationUs(uint32_t frames, uint32_t rate) {
     return (uint64_t(frames) * 1000000 + rate - 1) / rate;
   }
-  std::array<AudioPacket, Capacity> ring;
-  std::atomic<uint64_t> queuedUs{0}, overflowDrops{0};
-  size_t head = 0, count = 0;
-  uint64_t generation = 0;
-  bool closing = false;
-  std::mutex mutex;
-  std::condition_variable cv;
+  static void prepare(AudioPacket &p) {
+    for (auto &plane : p.planes)
+      plane.reserve(MaxFrames);
+  }
+  starter::runtime::WeightedHandoff<AudioPacket, Capacity, MaxQueuedUs> queue{
+      prepare};
   std::function<void(const AudioPacket &)> sink;
   std::thread worker;
   void run() {
     AudioPacket p;
-    for (auto &plane : p.planes)
-      plane.reserve(MaxFrames);
-    for (;;) {
-      {
-        std::unique_lock<std::mutex> l(mutex);
-        cv.wait(l, [&] { return closing || count; });
-        if (closing)
-          return;
-        queuedUs -= durationUs(ring[head].frames, ring[head].rate);
-        std::swap(p, ring[head]);
-        head = (head + 1) % Capacity;
-        --count;
-      }
+    prepare(p);
+    while (queue.wait_take(p))
       sink(p);
-    }
   }
 
 public:
   explicit AudioHandoff(std::function<void(const AudioPacket &)> output)
       : sink(std::move(output)) {
-    for (auto &p : ring)
-      for (auto &plane : p.planes)
-        plane.reserve(MaxFrames);
     worker = std::thread([this] { run(); });
   }
   // Approximate, nonblocking observation; counters are per source lifetime.
@@ -70,8 +52,8 @@ public:
     uint64_t queuedUs, overflowDrops;
   };
   Health health() const {
-    return {queuedUs.load(std::memory_order_relaxed),
-            overflowDrops.load(std::memory_order_relaxed)};
+    const auto h = queue.health();
+    return {h.weight, h.overflow_drops};
   }
   ~AudioHandoff() { stop(); }
   AudioHandoff(const AudioHandoff &) = delete;
@@ -85,50 +67,24 @@ public:
     const auto packetUs = durationUs(frames, rate);
     if (packetUs > MaxQueuedUs)
       return false;
-    std::unique_lock<std::mutex> l(mutex, std::try_to_lock);
-    if (!l || closing || gen != generation)
-      return false;
-    // Prefer current audio if the downstream source has fallen behind.
-    while (count && (count == Capacity || queuedUs + packetUs > MaxQueuedUs)) {
-      queuedUs -= durationUs(ring[head].frames, ring[head].rate);
-      overflowDrops.fetch_add(1, std::memory_order_relaxed);
-      head = (head + 1) % Capacity;
-      --count;
-    }
-    auto &p = ring[(head + count) % Capacity];
-    p.frames = frames;
-    p.rate = rate;
-    p.timestamp = timestamp;
-    p.speakers = speakers;
-    p.generation = gen;
-    for (size_t i = 0; i < channels; ++i) {
-      p.planes[i].resize(frames);
-      if (data[i])
-        std::memcpy(p.planes[i].data(), data[i], frames * sizeof(float));
-      else
-        std::fill(p.planes[i].begin(), p.planes[i].end(), 0.f);
-    }
-    ++count;
-    queuedUs += packetUs;
-    l.unlock();
-    cv.notify_one();
-    return true;
+    return queue.try_push(gen, packetUs, [&](AudioPacket &p) noexcept {
+      p.frames = frames;
+      p.rate = rate;
+      p.timestamp = timestamp;
+      p.speakers = speakers;
+      p.generation = gen;
+      for (size_t i = 0; i < channels; ++i) {
+        p.planes[i].resize(frames);
+        if (data[i])
+          std::memcpy(p.planes[i].data(), data[i], frames * sizeof(float));
+        else
+          std::fill(p.planes[i].begin(), p.planes[i].end(), 0.f);
+      }
+    });
   }
-  void reset(uint64_t gen) {
-    std::lock_guard<std::mutex> l(mutex);
-    generation = gen;
-    head = 0;
-    count = 0;
-    queuedUs = 0;
-  }
+  void reset(uint64_t gen) { queue.reset(gen); }
   void stop() {
-    {
-      std::lock_guard<std::mutex> l(mutex);
-      closing = true;
-      count = 0;
-      queuedUs = 0;
-    }
-    cv.notify_all();
+    queue.close();
     if (worker.joinable())
       worker.join();
   }

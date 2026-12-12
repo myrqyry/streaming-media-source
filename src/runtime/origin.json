@@ -3,6 +3,10 @@
     "asset-worker.hpp": {
       "commit": "59b8926902f5d202914c1637933482116667c610",
       "sha256": "4fbf81dde933277fc0e1ed98fcae6f975e37b2a4378fb4f25eb3c50ca62d9084"
+    },
+    "weighted-handoff.hpp": {
+      "commit": "9dd74602b6aac537ec6889e492248fa262c53a97",
+      "sha256": "8b9c2a48310028f3343839eda6da46d87fc780c8fb27965abf38b3301c7bc92c"
     }
   },
   "repository": "https://github.com/myrqyry/obs-plugin",

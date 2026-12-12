@@ -120,4 +120,44 @@ int main() {
   check(bounded.health().queuedUs == 0 && bounded.health().overflowDrops == 3,
         "reset clears duration but retains lifetime overflow telemetry");
   bounded.stop();
+  // Count limit independently of the playback-time budget; preserve
+  // missing-channel zero-fill and the existing stop behavior.
+  std::mutex countMutex;
+  std::condition_variable countCv;
+  bool countBlocked = false, countRelease = false;
+  std::vector<uint64_t> countReceived;
+  bool silent = true;
+  AudioHandoff countBounded([&](const AudioPacket &p) {
+    std::unique_lock<std::mutex> l(countMutex);
+    if (!countBlocked) {
+      countBlocked = true;
+      countCv.notify_all();
+      countCv.wait(l, [&] { return countRelease; });
+    }
+    for (float v : p.planes[1])
+      silent &= v == 0.f;
+    countReceived.push_back(p.timestamp);
+    countCv.notify_all();
+  });
+  countBounded.reset(9);
+  const uint8_t *mono[MAX_AV_PLANES] = {reinterpret_cast<const uint8_t *>(pcm.data())};
+  check(countBounded.push(mono, 4, 0, 48000, SPEAKERS_STEREO, 9),
+        "first count-bound packet");
+  {
+    std::unique_lock<std::mutex> l(countMutex);
+    check(countCv.wait_for(l, 2s, [&] { return countBlocked; }), "count sink blocked");
+  }
+  for (uint64_t i = 1; i <= 20; ++i)
+    check(countBounded.push(mono, 4, i, 48000, SPEAKERS_STEREO, 9), "count budget admission");
+  check(countBounded.health().overflowDrops == 4 &&
+        countBounded.health().queuedUs == 16 * 84, "exact count budget");
+  {
+    std::unique_lock<std::mutex> l(countMutex);
+    countRelease = true;
+    countCv.notify_all();
+    check(countCv.wait_for(l, 2s, [&] { return countReceived.size() == 17; }), "count budget drains");
+    check(countReceived[0] == 0 && countReceived[1] == 5 &&
+          countReceived.back() == 20 && silent, "newest sixteen and silence");
+  }
+  countBounded.stop();
 }

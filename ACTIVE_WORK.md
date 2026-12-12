@@ -1103,3 +1103,22 @@ actual idle Streaming Media diagnostic read in Soma and captured JSON.
 Both modules installed locally via atomic binary replacement, rollback
 preserved; existing media runtime unchanged, missing license notices added.
 No push or forced restart. Active buffering in Soma GUI not separately tested.
+
+## 2026-12-11 — Shared weighted audio handoff
+
+AudioHandoff adapts starter weighted-handoff.hpp
+(9dd74602b6aac537ec6889e492248fa262c53a97, GPL-2.0-or-later).
+Preserve try-lock admission, 16 queued packets, 250000 microseconds,
+8192 frames per packet, owned planar PCM, missing-channel silence,
+seek generation filtering and lifetime overflow count. The worker
+owns the in-flight item outside the queue lock and budget; close
+wakes it and the owner joins it. Reset drops queued items, not
+an in-flight delivery; the existing source-level epoch check remains.
+No hard realtime or absolute latency guarantee is implied.
+
+Rebuilt configured module and audio-handoff test; 13/13 configured
+CTest cases passed. The extended blocked-sink regression independently
+exercises count saturation (newest sixteen retained), duration
+saturation, zero-fill, reset, stale generations and stop. Other
+unrelated test executables not rebuilt. No live network playback
+qualification, installation or push.
