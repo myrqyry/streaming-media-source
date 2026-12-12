@@ -186,3 +186,7 @@ set_tests_properties(owned-temp-test PROPERTIES TIMEOUT 15)
 add_executable(indexed-seek-test tests/indexed-seek-test.cpp)
 target_link_libraries(indexed-seek-test PRIVATE stream-resolver)
 add_test(NAME indexed-seek-test COMMAND indexed-seek-test)
+
+add_executable(lookahead-test tests/lookahead-test.cpp)
+target_link_libraries(lookahead-test PRIVATE stream-resolver)
+add_test(NAME lookahead-test COMMAND lookahead-test)

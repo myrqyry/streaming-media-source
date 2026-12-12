@@ -623,7 +623,8 @@ int main(int argc, char **argv) {
   const bool vodMode = qEnvironmentVariableIntValue("SMOKE_TWITCH_VOD") != 0 ||
                        kickMode == "vod";
   const bool repeatSmoke = qEnvironmentVariableIntValue("SMOKE_REPEAT") != 0;
-  const bool resumeOnly = repeatSmoke ||
+  const bool lookaheadSmoke = qEnvironmentVariableIntValue("SMOKE_LOOKAHEAD") != 0;
+  const bool resumeOnly = repeatSmoke || lookaheadSmoke ||
       qEnvironmentVariableIntValue("SMOKE_RESUME_ONLY") != 0;
   bool repeatPass = false;
   if (repeatSmoke && playing && !liveMode) {
@@ -695,8 +696,43 @@ int main(int argc, char **argv) {
     fprintf(stderr,"REPEAT_SMOKE shuffle=%d one=%d queue=%d stop=%d starts=%d ends=%d pass=%d\n",
       shuffled,one,all,stopped,starts.load(),ends.load(),repeatPass);
   }
+  bool lookaheadPass=false;
+  if (lookaheadSmoke && playing && !liveMode) {
+    const bool enable=qEnvironmentVariableIntValue("SMOKE_LOOKAHEAD_ENABLE")!=0;
+    const QString nextUrl=qEnvironmentVariable("SMOKE_REPEAT_NEXT","https://www.twitch.tv/videos/2931942986");
+    std::atomic<qint64> endedAt{0},startedAt{0};
+    auto stamp=[](void*p,calldata_t*){
+      auto &value=*static_cast<std::atomic<qint64>*>(p);
+      value=std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::steady_clock::now().time_since_epoch()).count();
+    };
+    auto *handler=obs_source_get_signal_handler(s);
+    signal_handler_connect(handler,"media_ended",stamp,&endedAt);
+    signal_handler_connect(handler,"media_started",stamp,&startedAt);
+    auto *settings=obs_data_create();
+    obs_data_set_string(settings,"queue",QJsonDocument(QJsonArray{nextUrl}).toJson(QJsonDocument::Compact).constData());
+    obs_data_set_bool(settings,"auto_advance",true);
+    obs_data_set_bool(settings,"prefetch_next",enable);
+    obs_source_update(s,settings);obs_data_release(settings);
+    bool ready=until(3,[&]{return queued(s)==QStringList{nextUrl};});
+    auto duration=obs_source_media_get_duration(s);
+    const auto samples=mixed.load(),pixels=changedFrames.load();
+    if(ready&&duration>30000)obs_source_media_set_time(s,duration-18000);
+    bool advanced=ready&&duration>30000&&until(65,[&]{
+      return endedAt>0&&startedAt>endedAt&&currentUrl(s)==nextUrl&&queued(s).isEmpty()&&
+        obs_source_media_get_state(s)==OBS_MEDIA_STATE_PLAYING&&mixed>samples+15&&
+        (audioMode||changedFrames>pixels+5)&&obs_source_media_get_time(s)>1000;
+    });
+    signal_handler_disconnect(handler,"media_ended",stamp,&endedAt);
+    signal_handler_disconnect(handler,"media_started",stamp,&startedAt);
+    obs_source_media_stop(s);
+    bool stopped=until(3,[&]{return obs_source_media_get_state(s)==OBS_MEDIA_STATE_STOPPED;});
+    lookaheadPass=advanced&&stopped;
+    fprintf(stderr,"LOOKAHEAD_SMOKE enabled=%d advanced=%d gap_ms=%lld stopped=%d pass=%d\n",
+      enable,advanced,(long long)(advanced?startedAt-endedAt:-1),stopped,lookaheadPass);
+  }
   bool plainResume = false, resumeVideo = audioMode, dockResume = false;
-  if (resumeOnly && !repeatSmoke && playing && !liveMode) {
+  if (resumeOnly && !repeatSmoke && !lookaheadSmoke && playing && !liveMode) {
     obs_source_media_play_pause(s, true);
     bool paused = until(3, [&] {
       return obs_source_media_get_state(s) == OBS_MEDIA_STATE_PAUSED;
@@ -758,7 +794,7 @@ int main(int argc, char **argv) {
     controls.reset();
   }
   bool pause = false, seek = false, resume = false;
-  if (playing && !repeatSmoke && !liveMode) {
+  if (playing && !repeatSmoke && !lookaheadSmoke && !liveMode) {
     obs_source_media_play_pause(s, true);
     until(3, [&] {
       return obs_source_media_get_state(s) == OBS_MEDIA_STATE_PAUSED;
@@ -828,6 +864,7 @@ int main(int argc, char **argv) {
     pump();
     obs_shutdown();
     if (repeatSmoke) return released && repeatPass ? 0 : 1;
+    if (lookaheadSmoke) return released && lookaheadPass ? 0 : 1;
     return released && playing && plainResume && resumeVideo && dockResume &&
                    pause && seek && resume
                ? 0

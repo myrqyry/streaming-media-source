@@ -12,6 +12,7 @@
 #include "media-runtime.hpp"
 #include "extractor-proxy.hpp"
 #include "indexed-seek.hpp"
+#include "lookahead.hpp"
 #include "playlist-server.hpp"
 #include "playlist-import.hpp"
 #include "playlist-metadata.hpp"
@@ -60,6 +61,7 @@ struct Request {
   int64_t resumeMs = 0;
   uint64_t id = 0;
   std::shared_ptr<const IndexedManifest> indexedManifest;
+  uint64_t lookaheadToken = 0;
 };
 struct QueueCommand {
   QString op, url;
@@ -70,6 +72,9 @@ struct QueueCommand {
 struct Result {
   Request req;
   Media media;
+  bool prefetched = false;
+  QByteArray prefetchRoute;
+  QString prefetchEngine;
 };
 static QString bundlePath() {
   char *path = obs_module_file("runtime");
@@ -162,6 +167,37 @@ struct Source {
   }
   std::optional<Request> pending;
   std::optional<Result> result;
+  struct LookaheadJob { Request req; LookaheadKey key; };
+  struct LookaheadReady { LookaheadKey key; Media media; qint64 resolvedAt; };
+  std::optional<LookaheadJob> lookaheadPending;
+  std::optional<LookaheadKey> lookaheadAttempt;
+  std::optional<LookaheadReady> lookaheadReady;
+  std::atomic<uint64_t> lookaheadToken{0};
+  std::atomic<qint64> prefetchedOpeningDeadline{0};
+  qint64 nextLookaheadCheck = 0; // video tick only
+  void invalidateLookaheadLocked() {
+    ++lookaheadToken;
+    lookaheadPending.reset();
+    lookaheadAttempt.reset();
+    lookaheadReady.reset();
+  }
+  void invalidateLookahead() {
+    std::lock_guard<std::mutex> lock(mutex);
+    invalidateLookaheadLocked();
+  }
+  bool resolutionCancelled(const Request &r) const {
+    return closing || epoch != r.id ||
+      (r.lookaheadToken && lookaheadToken != r.lookaheadToken);
+  }
+  std::optional<LookaheadKey> lookaheadKey(const Request &r, uint64_t generation) {
+    const auto route = indexedSeekRoute(QProcessEnvironment::systemEnvironment());
+    if (!route) return {};
+    auto engine = runtime();
+    if (!engine.ready()) return {};
+    return LookaheadKey{r.url,r.height,r.hw,r.speed,r.buffer,audioOnly,*route,
+        engine.extractor+"\n"+engine.js+"\n"+engine.engine,generation};
+  }
+
   std::thread worker;
   QString title, error, mediaInfo;
   std::deque<QueueCommand> commands;
@@ -318,6 +354,7 @@ struct Source {
     segmentVod = false;
     segmentSeeking = false;
     cachedSeekOpening = false;
+    prefetchedOpeningDeadline = 0;
     segmentPaused = false;
     segmentStart = 0;
     segmentDuration = 0;
@@ -327,6 +364,7 @@ struct Source {
     lastChildState = OBS_MEDIA_STATE_NONE;
     {
       std::lock_guard<std::mutex> l(mutex);
+      invalidateLookaheadLocked();
       skipFailure.reset();
       if (!preserveSkip)
         consecutiveSkips = 0;
@@ -343,8 +381,11 @@ struct Source {
     clearChild();
   }
   void queue(Request req, bool retry = false, bool segmentManual = false,
-             bool allowCachedSeek = true, bool preserveSkip = false) {
+             bool allowCachedSeek = true, bool preserveSkip = false,
+             std::optional<Media> prepared = {},
+             std::optional<LookaheadKey> preparedKey = {}) {
     req.indexedManifest.reset();
+    req.lookaheadToken = 0;
     if (allowCachedSeek && segmentManual && segmentVod && accept && !resumeGate) {
       std::lock_guard<std::mutex> lock(mutex);
       req.indexedManifest = activeIndexed;
@@ -387,7 +428,12 @@ struct Source {
       if (!retry && !segmentManual)
         bookmark = {hold ? ResumeMode::Paused : ResumeMode::Playing,
                     req.resumeMs};
-      pending = req;
+      if (prepared && preparedKey) {
+        result = Result{req,std::move(*prepared),true,preparedKey->route,preparedKey->engine};
+        blog(LOG_DEBUG, "[streaming-media] Lookahead reused resolved next item");
+      } else {
+        pending = req;
+      }
     }
     cv.notify_one();
   }
@@ -512,19 +558,23 @@ struct Source {
       return m;
     }
     const auto seekRoute = indexedSeekRoute(base);
+    if (r.lookaheadToken && !seekRoute) {
+      m.error = "Lookahead route changed";
+      return m;
+    }
     if (r.indexedManifest && seekRoute) {
       const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
       const auto provider = mediaProvider(r.url);
       auto cached = reuseIndexedManifest(r.indexedManifest, r.url, r.height, audioOnly,
           *seekRoute, nowMs(), r.resumeMs, [&](const QString &url) {
             return !probeMediaHttps(url, false, deadline,
-                [&]{return closing || epoch != r.id;}, provider).isEmpty();
+                [&]{return resolutionCancelled(r);}, provider).isEmpty();
           });
       if (cached) {
         blog(LOG_DEBUG, "[streaming-media] Reusing validated indexed HLS snapshot");
         return std::move(*cached);
       }
-      if (closing || epoch != r.id) {
+      if (resolutionCancelled(r)) {
         m.error = "Media engine resolution cancelled";
         m.retryResolution = false;
         return m;
@@ -555,10 +605,10 @@ struct Source {
          : engine.userProvided ? "user-provided"
                                : "system",
          qPrintable(engine.engine));
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(r.lookaheadToken ? 12 : 45);
     auto run = runBoundedProcess(engine.extractor, args, deadline,
                                  16 * 1024 * 1024, 64 * 1024,
-                                 [&] { return closing || epoch != r.id; }, *environment);
+                                 [&] { return resolutionCancelled(r); }, *environment);
     if (run.state == ProcessState::StartFailed) {
       m.error = "Cannot launch yt-dlp";
       m.retryResolution = false;
@@ -573,7 +623,7 @@ struct Source {
                           ? "Media engine resolution timed out"
                           : "Media engine resolution cancelled";
       m.retryResolution = run.state == ProcessState::TimedOut &&
-                          !closing && epoch == r.id;
+                          !resolutionCancelled(r);
       return m;
     }
     if (run.state != ProcessState::Exited || run.exitCode != 0) {
@@ -593,12 +643,12 @@ struct Source {
       auto selected = selectAudioMedia(
           output,
           [&](const QString &url, bool hls) {
-            if (closing || epoch != r.id ||
+            if (resolutionCancelled(r) ||
                 std::chrono::steady_clock::now() > deadline)
               return false;
             QString effective;
             auto body = probeMediaHttps(
-                url, hls, deadline, [&] { return closing || epoch != r.id; },
+                url, hls, deadline, [&] { return resolutionCancelled(r); },
                 provider, &effective, *proxy);
             if (!hls)
               return !body.isEmpty();
@@ -652,12 +702,12 @@ struct Source {
     auto selected = selectMedia(
         output, r.height,
         [&](const QString &url, bool hls) {
-          if (closing || epoch != r.id ||
+          if (resolutionCancelled(r) ||
               std::chrono::steady_clock::now() > deadline)
             return false;
           QString effective;
           auto body = probeMediaHttps(
-              url, hls, deadline, [&] { return closing || epoch != r.id; },
+              url, hls, deadline, [&] { return resolutionCancelled(r); },
               provider, &effective, *proxy);
           if (!hls)
             return (provider == MediaProvider::Twitch ||
@@ -733,18 +783,40 @@ struct Source {
   void run() {
     while (!closing) {
       Request req;
+      std::optional<LookaheadJob> speculative;
       {
         std::unique_lock<std::mutex> l(mutex);
-        cv.wait(l, [&] { return closing || pending.has_value(); });
+        cv.wait(l, [&] { return closing || pending.has_value() || lookaheadPending.has_value(); });
         if (closing)
           return;
-        req = *pending;
-        pending.reset();
+        if (pending) {
+          req = *pending;
+          pending.reset();
+        } else {
+          speculative = std::move(lookaheadPending);
+          lookaheadPending.reset();
+          req = speculative->req;
+        }
+      }
+      if (resolutionCancelled(req)) continue;
+      // Validate route and runtime identity on the worker before resolving.
+      if (speculative) {
+        auto key=lookaheadKey(req,req.id);
+        if (!key || !(*key==speculative->key)) continue;
       }
       auto media = resolve(req);
+      auto completedKey = speculative ? lookaheadKey(req,req.id) : std::nullopt;
       std::lock_guard<std::mutex> l(mutex);
-      if (!closing && epoch == req.id)
+      if (resolutionCancelled(req)) continue;
+      if (!speculative) {
         result = Result{req, std::move(media)};
+      } else if (completedKey) {
+        const auto completedAt=nowMs();
+        if (lookaheadResultUsable(media,speculative->key,*completedKey,completedAt,completedAt)) {
+          lookaheadReady = LookaheadReady{speculative->key,std::move(media),completedAt};
+          blog(LOG_DEBUG, "[streaming-media] Lookahead next item ready");
+        }
+      }
     }
   }
   void fail(const QString &message) {
@@ -780,6 +852,7 @@ struct Source {
     std::lock_guard<std::mutex> l(mutex);
     if (closing || commands.size() >= 64)
       return false;
+    invalidateLookaheadLocked();
     commands.push_back(std::move(cmd));
     return true;
   }
@@ -854,6 +927,7 @@ struct Source {
     cmd.requestId=QUuid::createUuid().toString(QUuid::WithoutBraces);
     s->requestOrder.append(cmd.requestId);s->requestResults.insert(cmd.requestId,"pending");
     calldata_set_string(call,"requestId",qPrintable(cmd.requestId));
+    s->invalidateLookaheadLocked();
     s->commands.push_back(std::move(cmd));
     calldata_set_string(call,"status","pending");
   }
@@ -888,6 +962,7 @@ struct Source {
         }
         s->requestOrder.append(id);
         s->requestResults.insert(id, "pending");
+        s->invalidateLookaheadLocked();
         s->commands.push_back({"remote_append", url, -1, -1, id});
         calldata_set_string(call, "requestId", qPrintable(id));
         status = "pending";
@@ -919,6 +994,7 @@ struct Source {
     auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     s->requestOrder.append(id);
     s->requestResults.insert(id, "pending");
+    s->invalidateLookaheadLocked();
     s->commands.push_back(
         {calldata_bool(call, "play") ? "import_play" : "import_append", payload,
          -1, -1, id});
@@ -1213,6 +1289,9 @@ struct Source {
               : P::Unknown;
       bool resumeTimeout =
           resumeGate && resumeDeadline > 0 && nowMs() >= resumeDeadline;
+      const auto prefetchedDeadline = prefetchedOpeningDeadline.load();
+      const bool prefetchedTimeout = prefetchedDeadline && !played &&
+          !desiredPaused && nowMs() >= prefetchedDeadline;
       bool unexpectedStop = played && st == OBS_MEDIA_STATE_STOPPED;
 
       if (dur > 0)
@@ -1223,13 +1302,14 @@ struct Source {
       if (st == OBS_MEDIA_STATE_PLAYING && !resumeGate && !played && pos > 0 &&
           mediaReady) {
         played = true;
+        prefetchedOpeningDeadline = 0;
         {
           std::lock_guard<std::mutex> lock(mutex);
           consecutiveSkips = 0;
         }
         obs_source_media_started(parent);
       }
-      if (resumeTimeout || unexpectedStop || endSignal ||
+      if (resumeTimeout || prefetchedTimeout || unexpectedStop || endSignal ||
           ((st == OBS_MEDIA_STATE_ENDED || st == OBS_MEDIA_STATE_ERROR) &&
            lastChildState != st)) {
         ended = (endSignal || st == OBS_MEDIA_STATE_ENDED) && played &&
@@ -1250,6 +1330,20 @@ struct Source {
           obs_source_media_ended(parent);
         } else {
           auto position = resumeGate ? resumeTarget : progress.position();
+          if (prefetchedOpeningDeadline.exchange(0) && !played && local.empty()) {
+            Request req;
+            bool manualPending;
+            {
+              std::lock_guard<std::mutex> lock(mutex);
+              req=current;
+              manualPending=!commands.empty() || pendingSegmentSeek.has_value();
+            }
+            if (!manualPending && gen==epoch.load() && !desiredPaused) {
+              blog(LOG_DEBUG,"[streaming-media] Lookahead opening failed; resolving fresh item");
+              queue(req);
+              return;
+            }
+          }
           // A cached seek is an explicit user operation. Give its opening
           // failure one fresh resolve, without consuming general recovery.
           // Pending manual queue commands take precedence.
@@ -1469,6 +1563,47 @@ struct Source {
     }
 #endif
   }
+  void considerLookahead() {
+    const auto now = nowMs();
+    if (now < nextLookaheadCheck) return;
+    nextLookaheadCheck = now + 250;
+    if (!accept || loading || resumeGate || !played || sessionLive ||
+        desiredPaused || lastChildState != OBS_MEDIA_STATE_PLAYING ||
+        lastDuration <= 30000 || progress.position() < lastDuration - 20000)
+      return;
+    const auto admissionToken=lookaheadToken.load();
+    auto *settings = obs_source_get_settings(parent);
+    const auto q = MediaQueue::fromJson(QString::fromUtf8(obs_data_get_string(settings,"queue")));
+    const bool eligible = lookaheadEligible(obs_data_get_bool(settings,"prefetch_next"),
+        obs_data_get_bool(settings,"auto_advance"),repeatMode(obs_data_get_int(settings,"repeat_mode")),
+        sessionLive,true,lastDuration,progress.position(),
+        QString::fromUtf8(obs_data_get_string(settings,"url")),q.items().value(0),audioOnly);
+    obs_data_release(settings);
+    if (!eligible) return;
+    Request req;
+    const auto gen=epoch.load();
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      if (lookaheadAttempt || pending || !commands.empty() || pendingSegmentSeek ||
+          !accept || desiredPaused || epoch!=gen || lookaheadToken!=admissionToken) return;
+      req=current;
+    }
+    req.url=q.items().first();
+    req.resumeMs=0;req.startupRestore=false;req.startupPaused=false;
+    req.indexedManifest.reset();req.id=gen;
+    auto key=lookaheadKey(req,gen);
+    if (!key) return;
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      if (lookaheadAttempt || pending || !commands.empty() || pendingSegmentSeek ||
+          !accept || desiredPaused || epoch!=gen || lookaheadToken!=admissionToken) return;
+      req.lookaheadToken=++lookaheadToken;
+      lookaheadAttempt=*key;
+      lookaheadPending=LookaheadJob{req,*key};
+    }
+    blog(LOG_DEBUG, "[streaming-media] Lookahead started");
+    cv.notify_one();
+  }
   void tick() {
     // OBS applies video-source updates on a later video tick. Do not admit
     // old decoder frames/audio or signals while that update is pending.
@@ -1486,6 +1621,7 @@ struct Source {
       loading = false;
     }
     processQueue();
+    considerLookahead();
     if (!audioOnly)
       capturePreview();
     std::optional<std::pair<uint64_t, int64_t>> seekRequest;
@@ -1538,6 +1674,13 @@ struct Source {
       }
       blog(LOG_WARNING, "[streaming-media] %s", qPrintable(r->media.error));
       return;
+    }
+    if (r->prefetched) {
+      auto key=lookaheadKey(r->req,r->req.id);
+      if (!key || key->route!=r->prefetchRoute || key->engine!=r->prefetchEngine) {
+        queue(r->req);
+        return;
+      }
     }
     if (r->media.cachedSeek) {
       const auto route = indexedSeekRoute(QProcessEnvironment::systemEnvironment());
@@ -1677,6 +1820,7 @@ struct Source {
       activeIndexed = r->media.indexedManifest;
     }
     cachedSeekOpening = r->media.cachedSeek;
+    prefetchedOpeningDeadline = r->prefetched ? nowMs()+15000 : 0;
     kickClipReportedDuration =
         providerExtractor(r->req.url) == "kick:clip"
             ? qint64(r->media.info.value("durationMs").toDouble(0))
@@ -1729,10 +1873,19 @@ struct Source {
       r.startupPaused = restored->mode == ResumeMode::Paused;
     }
     bool changed, continueSkip = false, cancelledSkip = false, cancelledEnd = false;
+    std::optional<Media> prepared;
+    std::optional<LookaheadKey> preparedKey;
+    std::optional<LookaheadReady> candidate;
+    uint64_t endedGen = 0;
     {
       std::lock_guard<std::mutex> l(mutex);
       if (endContinuation && r.url == endContinuation->url) {
-        cancelledEnd = endContinuation->generation != epoch.load() || !finished || desiredPaused;
+        endedGen = endContinuation->generation;
+        cancelledEnd = endedGen != epoch.load() || !finished || desiredPaused;
+        if (!cancelledEnd && obs_data_get_bool(d,"prefetch_next") &&
+            obs_data_get_bool(d,"auto_advance") &&
+            repeatMode(obs_data_get_int(d,"repeat_mode"))!=RepeatMode::One)
+          candidate=std::move(lookaheadReady);
         endContinuation.reset();
       } else if (r.url != current.url) {
         endContinuation.reset();
@@ -1744,6 +1897,7 @@ struct Source {
       } else if (r.url != current.url) {
         skipContinuation.reset();
       }
+      invalidateLookaheadLocked();
       changed = r.url != current.url || r.height != current.height ||
                 r.hw != current.hw || r.speed != current.speed ||
                 r.buffer != current.buffer;
@@ -1771,7 +1925,15 @@ struct Source {
         markStopped();
         return;
       }
-      queue(r, false, false, true, continueSkip);
+      if (candidate) {
+        auto key=lookaheadKey(r,endedGen);
+        if (key && lookaheadResultUsable(candidate->media,candidate->key,*key,
+                                        candidate->resolvedAt,nowMs())) {
+          prepared=std::move(candidate->media);
+          preparedKey=std::move(candidate->key);
+        }
+      }
+      queue(r, false, false, true, continueSkip, std::move(prepared), std::move(preparedKey));
     } else if (!r.recover && recovery.waiting())
       cancel();
   }
@@ -1801,6 +1963,7 @@ void defaults(obs_data_t *s) {
   obs_data_set_default_string(s, "queue", "[]");
   obs_data_set_default_bool(s, "auto_advance", false);
   obs_data_set_default_int(s, "repeat_mode", 0);
+  obs_data_set_default_bool(s, "prefetch_next", false);
   obs_data_set_default_bool(s, "skip_unavailable", false);
   obs_data_set_default_bool(s, "remote_requests", false);
 }
@@ -1828,6 +1991,10 @@ obs_properties_t *properties(void *) {
   obs_property_list_add_int(repeat, "Off", 0);
   obs_property_list_add_int(repeat, "One", 1);
   obs_property_list_add_int(repeat, "Queue (with Auto advance)", 2);
+  auto *prefetch = obs_properties_add_bool(p,"prefetch_next","Pre-resolve next queued item (experimental)");
+  obs_property_set_long_description(prefetch,
+      "With Auto advance, resolve one upcoming finite item in the last 20 seconds. "
+      "Does not pre-open the decoder. May use additional network traffic; live, TikTok and explicit playback proxy sessions are excluded.");
   auto *skip = obs_properties_add_bool(p, "skip_unavailable",
                                       "Skip private or removed items (with Auto advance)");
   obs_property_set_long_description(skip,
@@ -1996,6 +2163,7 @@ void seek(void *p, int64_t ms) {
   auto s = self(p);
   if (s->accept && !s->resumeGate &&
       (!s->finiteHlsClock || s->vodClock.ready())) {
+    s->invalidateLookahead();
     if (s->segmentVod) {
       std::lock_guard<std::mutex> lock(s->mutex);
       s->pendingSegmentSeek = std::make_pair(
@@ -2019,6 +2187,7 @@ void next(void *p) { self(p)->enqueue({"next", {}, -1, -1}); }
 void pause(void *p, bool paused) {
   auto s = self(p);
   s->desiredPaused = paused;
+  if (paused) s->invalidateLookahead();
   if (paused && s->resumeGate && !s->segmentSeeking)
     s->startupHold = true;
   {

@@ -41,6 +41,32 @@ normal recovery limits are changed. Native Linux Core tests use local
 synthetic extractor processes; live error classification and every
 possible concurrent transport/settings interleaving remain unqualified.
 
+### Next-item lookahead
+
+The existing resolver worker owns foreground and single-slot speculative
+jobs. A foreground request takes precedence. The video tick checks
+eligibility at most every 250 ms near the end of confirmed finite playback.
+A separate atomic speculative token allows cancellation without advancing
+the playing decoder's epoch. The worker uses the existing extractor and
+provider-probe pipeline with a shared 12-second deadline. It retains at
+most one successful finite result and does not publish speculative errors
+to playback or auto-skip state. It does not download TikTok media or
+prepare a loopback playlist. Queue commands and source settings updates
+discard speculative state; seek, pause and ordinary cancellation also
+invalidate it. No signed URLs are persisted or added to logs.
+
+The ready result is keyed by exact requested URL, generation, resolution,
+hardware decode, speed, buffer, source kind, proxy-environment digest and
+selected runtime paths. The natural-end continuation can consume a matching
+result no older than 60 seconds; route/runtime identity is checked again
+at decoder handoff. An unready or invalid slot falls back to the ordinary
+foreground request. Early prefetched decoder error or a 15-second startup
+deadline can trigger a fresh resolve once, subject to transport intent.
+No new worker pool, pre-opened decoder or gapless audio promise. Runtime
+identity does not detect arbitrary network changes or in-place replacement
+of a binary at the same path. Native fault-injection for the fallback and
+exhaustive command interleavings remain outstanding.
+
 ### Indexed seek reuse
 
 The active source retains at most one immutable validated full indexed

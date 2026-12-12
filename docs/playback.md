@@ -41,6 +41,32 @@ Linux Core tests exercise real OBS settings, queue snapshots and source
 ticks with isolated synthetic extractor diagnostics. These tests do not
 establish the accuracy of every live provider's diagnostic wording.
 
+### Optional next-item lookahead
+
+Enable **Pre-resolve next queued item (experimental)** in source properties
+alongside Auto advance. During the final 20 seconds of a confirmed playing
+recording longer than 30 seconds, the source can resolve its first upcoming
+item without interrupting current playback. Repeat One, live playback,
+TikTok downloads and explicit playback-proxy sessions are excluded. This
+option defaults to off, since speculative extraction can consume additional
+network traffic. No second decoder is opened.
+
+A matching, successfully resolved finite item can be reused at natural EOF.
+The slot expires after 60 seconds, and queue commands, settings updates,
+seeking, pause, stop and generation changes invalidate speculative work.
+Unready, expired or mismatched results take the normal resolution path.
+A failed prefetched decoder opening can retry with fresh resolution.
+This is not guaranteed gapless playback: the decoder still has to open.
+
+Linux native comparison using the same Twitch progressive clip and indexed
+VOD measured 4.674 s without lookahead and 1.565 s with lookahead from
+media-ended to media-started (one run each, changing video and mixed audio
+verified). The ready-slot reuse log appeared before the next decoder opened,
+with no second extraction of that destination. The proposed 1.5 s target
+was not met in this sample. Other providers, platforms, cancellation races
+and decoder-opening fallback have not received new live fault-injection
+qualification.
+
 ### Generated playback previews
 
 The dock captures its own still from the existing OBS media decoder when
