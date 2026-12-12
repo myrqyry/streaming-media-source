@@ -7,6 +7,7 @@
 #include <optional>
 class OwnedMediaTemp;
 struct PlaylistLease;
+struct IndexedManifest;
 enum class MediaProvider {
   Unknown,
   YouTube,
@@ -51,6 +52,8 @@ struct Media {
   bool live = false;
   bool hlsDirect = false;
   bool segmentVod = false;
+  std::shared_ptr<const IndexedManifest> indexedManifest;
+  bool cachedSeek = false;
   qint64 segmentStartMs = 0, segmentDurationMs = 0;
 };
 bool validYoutube(const QString &url);

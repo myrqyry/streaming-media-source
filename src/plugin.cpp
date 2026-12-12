@@ -11,6 +11,7 @@
 #include "playback-health.hpp"
 #include "media-runtime.hpp"
 #include "extractor-proxy.hpp"
+#include "indexed-seek.hpp"
 #include "playlist-server.hpp"
 #include "playlist-import.hpp"
 #include "playlist-metadata.hpp"
@@ -58,6 +59,7 @@ struct Request {
   bool resumeOnStartup = true, startupPaused = false, startupRestore = false;
   int64_t resumeMs = 0;
   uint64_t id = 0;
+  std::shared_ptr<const IndexedManifest> indexedManifest;
 };
 struct QueueCommand {
   QString op, url;
@@ -178,6 +180,8 @@ struct Source {
       segmentPaused{false};
   std::atomic<int64_t> segmentStart{0}, segmentDuration{0};
   std::optional<std::pair<uint64_t, int64_t>> pendingSegmentSeek;
+  std::shared_ptr<const IndexedManifest> activeIndexed; // guarded by mutex
+  std::atomic<bool> cachedSeekOpening{false};
   std::atomic<bool> resumeGate{false};
   int64_t resumeTarget = 0, resumeDeadline = 0;
   bool resumeIssued = false;
@@ -306,6 +310,7 @@ struct Source {
     finiteHlsClock = false;
     segmentVod = false;
     segmentSeeking = false;
+    cachedSeekOpening = false;
     segmentPaused = false;
     segmentStart = 0;
     segmentDuration = 0;
@@ -317,6 +322,7 @@ struct Source {
       std::lock_guard<std::mutex> l(mutex);
       pending.reset();
       pendingSegmentSeek.reset();
+      activeIndexed.reset();
       result.reset();
       title.clear();
       mediaInfo.clear();
@@ -324,7 +330,13 @@ struct Source {
     }
     clearChild();
   }
-  void queue(Request req, bool retry = false, bool segmentManual = false) {
+  void queue(Request req, bool retry = false, bool segmentManual = false,
+             bool allowCachedSeek = true) {
+    req.indexedManifest.reset();
+    if (allowCachedSeek && segmentManual && segmentVod && accept && !resumeGate) {
+      std::lock_guard<std::mutex> lock(mutex);
+      req.indexedManifest = activeIndexed;
+    }
     bool hold =
         req.startupPaused || ((segmentManual || retry) && desiredPaused.load());
     cancel(retry);
@@ -487,6 +499,26 @@ struct Source {
       m.retryResolution = false;
       return m;
     }
+    const auto seekRoute = indexedSeekRoute(base);
+    if (r.indexedManifest && seekRoute) {
+      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+      const auto provider = mediaProvider(r.url);
+      auto cached = reuseIndexedManifest(r.indexedManifest, r.url, r.height, audioOnly,
+          *seekRoute, nowMs(), r.resumeMs, [&](const QString &url) {
+            return !probeMediaHttps(url, false, deadline,
+                [&]{return closing || epoch != r.id;}, provider).isEmpty();
+          });
+      if (cached) {
+        blog(LOG_DEBUG, "[streaming-media] Reusing validated indexed HLS snapshot");
+        return std::move(*cached);
+      }
+      if (closing || epoch != r.id) {
+        m.error = "Media engine resolution cancelled";
+        m.retryResolution = false;
+        return m;
+      }
+      blog(LOG_DEBUG, "[streaming-media] Indexed snapshot unavailable; resolving fresh media");
+    }
     QStringList args = {"--ignore-config",
                         "--no-playlist",
                         "--no-warnings",
@@ -543,6 +575,7 @@ struct Source {
       return downloadTikTok(r, engine, output);
     if (audioOnly) {
       QHash<QString, TwitchVodSlice> slices;
+      QHash<QString, QByteArray> normalizedSnapshots;
       auto selected = selectAudioMedia(
           output,
           [&](const QString &url, bool hls) {
@@ -561,6 +594,7 @@ struct Source {
             if (slice.manifest.isEmpty())
               return false;
             slices.insert(url, slice);
+            normalizedSnapshots.insert(url, normalized);
             return true;
           },
           provider, !proxy->isEmpty());
@@ -572,6 +606,10 @@ struct Source {
         selected.segmentDurationMs = slice.durationMs;
       }
       selected.playbackProxy = *proxy;
+      if (seekRoute)
+        selected.indexedManifest = makeIndexedManifest(selected,
+            normalizedSnapshots.value(selected.direct), r.url, r.height, audioOnly,
+            false, *seekRoute, nowMs());
       return selected;
     }
     QHash<QString, QByteArray> snapshots;
@@ -672,6 +710,10 @@ struct Source {
       }
     }
     selected.playbackProxy = *proxy;
+    if (seekRoute)
+      selected.indexedManifest = makeIndexedManifest(selected,
+          snapshots.value(selected.direct), r.url, r.height, audioOnly,
+          provider == MediaProvider::Kick, *seekRoute, nowMs());
     return selected;
   }
   void run() {
@@ -1073,6 +1115,7 @@ struct Source {
               resumeTarget = 0;
               resumeIssued = false;
               segmentSeeking = false;
+              cachedSeekOpening = false;
               blog(LOG_DEBUG, "[streaming-media] VOD segment start %lld",
                    (long long)segmentStart.load());
               if (segmentPaused)
@@ -1184,6 +1227,23 @@ struct Source {
           obs_source_media_ended(parent);
         } else {
           auto position = resumeGate ? resumeTarget : progress.position();
+          // A cached seek is an explicit user operation. Give its opening
+          // failure one fresh resolve, without consuming general recovery.
+          // Pending manual queue commands take precedence.
+          if (cachedSeekOpening.exchange(false) && local.empty()) {
+            Request req;
+            bool manualPending;
+            {
+              std::lock_guard<std::mutex> lock(mutex);
+              req = current;
+              manualPending = !commands.empty() || pendingSegmentSeek.has_value();
+            }
+            if (!manualPending && gen == epoch.load()) {
+              req.resumeMs = position;
+              queue(req, false, true, false);
+              return;
+            }
+          }
           if (!(played || recovery.attempts() > 0) ||
               !scheduleRecovery(position, sessionLive)) {
             resumeGate = false;
@@ -1406,6 +1466,14 @@ struct Source {
       blog(LOG_WARNING, "[streaming-media] %s", qPrintable(r->media.error));
       return;
     }
+    if (r->media.cachedSeek) {
+      const auto route = indexedSeekRoute(QProcessEnvironment::systemEnvironment());
+      if (!route || !r->media.indexedManifest || *route != r->media.indexedManifest->route ||
+          nowMs() - r->media.indexedManifest->validatedAt >= 60000) {
+        queue(r->req, false, true, false);
+        return;
+      }
+    }
     if (!r->media.playbackProxy.isEmpty()) {
       const auto base = QProcessEnvironment::systemEnvironment();
       const auto currentProxy = playbackProxy(base);
@@ -1533,7 +1601,9 @@ struct Source {
       mediaInfo = QString::fromUtf8(
           QJsonDocument(r->media.info).toJson(QJsonDocument::Compact));
       error.clear();
+      activeIndexed = r->media.indexedManifest;
     }
+    cachedSeekOpening = r->media.cachedSeek;
     kickClipReportedDuration =
         providerExtractor(r->req.url) == "kick:clip"
             ? qint64(r->media.info.value("durationMs").toDouble(0))

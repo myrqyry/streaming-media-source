@@ -182,3 +182,7 @@ target_include_directories(owned-temp-test PRIVATE src)
 target_link_libraries(owned-temp-test PRIVATE Qt6::Core)
 add_test(NAME owned-temp-test COMMAND owned-temp-test)
 set_tests_properties(owned-temp-test PROPERTIES TIMEOUT 15)
+
+add_executable(indexed-seek-test tests/indexed-seek-test.cpp)
+target_link_libraries(indexed-seek-test PRIVATE stream-resolver)
+add_test(NAME indexed-seek-test COMMAND indexed-seek-test)

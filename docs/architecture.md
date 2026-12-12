@@ -26,6 +26,24 @@ private temporary directory. FFmpeg reads the segments on demand. TikTok uses a 
 OBS Media Source renders video and forwards audio into the parent source;
 the child's own output mixer is disabled to avoid double routing.
 
+### Indexed seek reuse
+
+The active source retains at most one immutable validated full indexed
+manifest in memory, scoped to the requested item, quality, source kind,
+and a digest of proxy environment settings. Manual indexed seeks pass
+the snapshot to the resolver worker before clearing the old decoder
+generation. Ordinary loads, stop, reload and recovery invalidate it.
+Reuse requires a matching direct playback route and age under 60 seconds,
+and the existing provider-bounded HTTPS probe checks the destination
+initialization map and media segment. A cache hit retains the original
+validation timestamp. Route and age are checked again before decoder
+handoff. Cache misses use the existing fresh resolution path; a failed
+cached opening can fall back once without consuming ordinary recovery
+attempts, unless pending manual actions take precedence.
+No signed URLs are added to logs or scene settings. The existing
+generation gate discards stale worker results. Route identity describes
+the proxy environment, not arbitrary system network changes.
+
 ### Owned temporary media
 
 On POSIX, new manifest and temporary MP4 directories live under a

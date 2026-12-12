@@ -103,6 +103,23 @@ MPEG-TS uses native seeking with a sampled timestamp origin; fragmented
 MP4 uses indexed segment seeking, reopening the requested segment rather
 than scanning the recording. Segment-aligned seeks can land before the
 requested time and briefly reopen playback; the timeline is not frame-exact.
+For direct-route indexed VOD seeks, an in-memory validated full manifest
+can be reused within 60 seconds of extraction. The worker probes the
+initialization map and destination segment (or only the segment for TS)
+within a shared three-second deadline. The original manifest survives
+backward seeks; reuse never refreshes its age. Expired, mismatched or
+unreachable snapshots fall back to normal extraction, and a cached
+decoder-opening failure can retry once with fresh extraction.
+Live streams and explicit HTTP playback proxy sessions do not use this
+cache. The seek still reopens the native decoder, so this is not a
+zero-latency or frame-exact seek.
+
+Linux native Twitch fragmented-MP4 smoke passed with a single extractor
+invocation, a confirmed cache hit, actual resumed video and mixer
+audio at 120.368 seconds, and source teardown. Kick TS and SoundCloud
+fragmented audio reuse have deterministic coverage, not new live
+provider qualification. Decoder-opening failure fallback has not been
+fault-injected in the native smoke.
 Public VODs use the same queue, metadata, duration and natural-end auto
 advance as other finite media. Continuous playback across timestamp wraps,
 interrupted-VOD recovery and unusual HLS directives are not fully qualified.
