@@ -170,6 +170,34 @@ conversion only, and no bundled runtime executables. This review is
 not proof of complete transitive corresponding source or native
 cross-platform playback.
 
+### Direct-linkage review for the eight hosted artifacts
+
+Static ELF, PE and Mach-O import inspection of the actual downloaded
+modules confirms that each directly requires libobs, obs-frontend-api,
+Qt Core, Gui, Widgets, Network and Svg. The remaining direct imports
+are operating-system libraries/frameworks and compiler/C/C++ runtimes.
+The source code's CMake link declarations agree with that inventory.
+Both pinned WebSocket interface headers were independently retrieved
+and checksum-verified. Per-module hashes and import lists are recorded
+in `third-party/hosted-linkage-review.json`.
+
+For the module-only release, prioritize the exact project and OBS/Qt
+source materials and build/install inputs already collected. Review the
+remaining host dependency scope under GPLv3 section 1, including its
+System Library definition; not every dynamically linked dependency is
+automatically excluded. The plugin packages do not convey OBS, Qt,
+OS libraries, FFmpeg, Deno or yt-dlp as separate binaries. The direct
+import inventory is not a complete transitive or runtime-loaded library
+graph and cannot certify every embedded build input. Preserve any
+additional corresponding source required by the actual covered work.
+A portable local source-review archive containing the exact project,
+shared build scripts, verified upstream OBS/Qt materials, Linux source
+packages/patches, interface headers and review receipts was assembled
+and all included files verified. It has not been published as a source
+offer. A public release still needs the maintained source-access
+arrangement and remaining scope review; do not use this archive as a
+claim of formal clearance.
+
 Do not substitute Windows/macOS Qt sources for the actual Linux
 source package versions.
 The Qt recipes also build additional modules; these two module archives

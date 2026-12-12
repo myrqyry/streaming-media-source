@@ -1,0 +1,213 @@
+{
+  "schema": 1,
+  "run_id": 48935652892,
+  "revision": "043167885e022a1cef9b45adc911cbf0c439adeb",
+  "scope": "Static direct imports, not a complete runtime dependency graph",
+  "modules": [
+    {
+      "artifact": "streaming-media-source-linux-x86_64-obs32.2.0-test",
+      "member": "obs-streaming-media/bin/64bit/obs-streaming-media.so",
+      "module_sha256": "bf0d983a061ca3095f49bfb6933aacb07908303f40b6502d8386e142a9301ef5",
+      "direct_imports": [
+        "libobs-frontend-api.so.30",
+        "libQt6Widgets.so.6",
+        "libQt6Svg.so.6",
+        "libobs.so.30",
+        "libQt6Gui.so.6",
+        "libQt6Network.so.6",
+        "libQt6Core.so.6",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-linux-x86_64-obs33.0.3-test",
+      "member": "obs-streaming-media/obs-streaming-media.so",
+      "module_sha256": "eb5a9189f706c0b5de14aeec1522af5286c8d0d992c69d6fcf64b8a833e5db3f",
+      "direct_imports": [
+        "libobs-frontend-api.so.30",
+        "libQt6Widgets.so.6",
+        "libQt6Svg.so.6",
+        "libobs.so.30",
+        "libQt6Gui.so.6",
+        "libQt6Network.so.6",
+        "libQt6Core.so.6",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-macos-arm64-obs32.2.0-test",
+      "member": "obs-streaming-media.plugin/Contents/MacOS/obs-streaming-media",
+      "module_sha256": "6ff1dfd9cd04bec79befd2f817e114b61cc613e764bf0d6b0a4d574beea7df2a",
+      "direct_imports": [
+        "@rpath/obs-frontend-api.dylib",
+        "@rpath/QtWidgets.framework/Versions/A/QtWidgets",
+        "@rpath/QtSvg.framework/Versions/A/QtSvg",
+        "@rpath/libobs.framework/Versions/A/libobs",
+        "@rpath/QtGui.framework/Versions/A/QtGui",
+        "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/OpenGL",
+        "/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO",
+        "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+        "@rpath/QtNetwork.framework/Versions/A/QtNetwork",
+        "@rpath/QtCore.framework/Versions/A/QtCore",
+        "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
+        "/System/Library/Frameworks/DiskArbitration.framework/Versions/A/DiskArbitration",
+        "/System/Library/Frameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers",
+        "/usr/lib/libc++.1.dylib",
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-macos-arm64-obs33.0.3-test",
+      "member": "obs-streaming-media.plugin/Contents/MacOS/obs-streaming-media",
+      "module_sha256": "8c9c4584e630be5e99d9f51ed759b1960df2fd11a30e406db594f61e15ffe5bc",
+      "direct_imports": [
+        "@rpath/obs-frontend-api.dylib",
+        "@rpath/QtWidgets.framework/Versions/A/QtWidgets",
+        "@rpath/QtSvg.framework/Versions/A/QtSvg",
+        "@rpath/libobs.framework/Versions/A/libobs",
+        "@rpath/QtGui.framework/Versions/A/QtGui",
+        "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/OpenGL",
+        "/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO",
+        "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+        "@rpath/QtNetwork.framework/Versions/A/QtNetwork",
+        "@rpath/QtCore.framework/Versions/A/QtCore",
+        "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
+        "/System/Library/Frameworks/DiskArbitration.framework/Versions/A/DiskArbitration",
+        "/System/Library/Frameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers",
+        "/usr/lib/libc++.1.dylib",
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-macos-x86_64-obs32.2.0-test",
+      "member": "obs-streaming-media.plugin/Contents/MacOS/obs-streaming-media",
+      "module_sha256": "760b1776dd1b3753c94d37efc5552079424faa791f0745ebbd99df367b8ad83f",
+      "direct_imports": [
+        "@rpath/obs-frontend-api.dylib",
+        "@rpath/QtWidgets.framework/Versions/A/QtWidgets",
+        "@rpath/QtSvg.framework/Versions/A/QtSvg",
+        "@rpath/libobs.framework/Versions/A/libobs",
+        "@rpath/QtGui.framework/Versions/A/QtGui",
+        "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/OpenGL",
+        "/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO",
+        "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+        "@rpath/QtNetwork.framework/Versions/A/QtNetwork",
+        "@rpath/QtCore.framework/Versions/A/QtCore",
+        "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
+        "/System/Library/Frameworks/DiskArbitration.framework/Versions/A/DiskArbitration",
+        "/System/Library/Frameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers",
+        "/usr/lib/libc++.1.dylib",
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-macos-x86_64-obs33.0.3-test",
+      "member": "obs-streaming-media.plugin/Contents/MacOS/obs-streaming-media",
+      "module_sha256": "6cdf8fb360b44eb79aebc82f2ec9664903bab057e623281649b44feada200797",
+      "direct_imports": [
+        "@rpath/obs-frontend-api.dylib",
+        "@rpath/QtWidgets.framework/Versions/A/QtWidgets",
+        "@rpath/QtSvg.framework/Versions/A/QtSvg",
+        "@rpath/libobs.framework/Versions/A/libobs",
+        "@rpath/QtGui.framework/Versions/A/QtGui",
+        "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/OpenGL",
+        "/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO",
+        "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+        "@rpath/QtNetwork.framework/Versions/A/QtNetwork",
+        "@rpath/QtCore.framework/Versions/A/QtCore",
+        "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
+        "/System/Library/Frameworks/DiskArbitration.framework/Versions/A/DiskArbitration",
+        "/System/Library/Frameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers",
+        "/usr/lib/libc++.1.dylib",
+        "/usr/lib/libSystem.B.dylib"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-windows-x64-obs32.2.0-test",
+      "member": "obs-streaming-media/bin/64bit/obs-streaming-media.dll",
+      "module_sha256": "7ee12c48616faec3c60157486ebc23de7f5531c506c2d1d9d80c8972d9bbe633",
+      "direct_imports": [
+        "obs-frontend-api.dll",
+        "Qt6Widgets.dll",
+        "Qt6Svg.dll",
+        "obs.dll",
+        "Qt6Gui.dll",
+        "Qt6Network.dll",
+        "Qt6Core.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140.dll",
+        "VCRUNTIME140_1.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "KERNEL32.dll"
+      ]
+    },
+    {
+      "artifact": "streaming-media-source-windows-x64-obs33.0.3-test",
+      "member": "obs-streaming-media/obs-streaming-media.dll",
+      "module_sha256": "c7d276feb3f1a36dabd2671878d82d15565b5d76954209ff01b26df5c82c7fae",
+      "direct_imports": [
+        "obs-frontend-api.dll",
+        "Qt6Widgets.dll",
+        "Qt6Svg.dll",
+        "obs.dll",
+        "Qt6Gui.dll",
+        "Qt6Network.dll",
+        "Qt6Core.dll",
+        "MSVCP140.dll",
+        "VCRUNTIME140.dll",
+        "VCRUNTIME140_1.dll",
+        "api-ms-win-crt-heap-l1-1-0.dll",
+        "api-ms-win-crt-runtime-l1-1-0.dll",
+        "api-ms-win-crt-math-l1-1-0.dll",
+        "api-ms-win-crt-string-l1-1-0.dll",
+        "api-ms-win-crt-locale-l1-1-0.dll",
+        "KERNEL32.dll"
+      ]
+    }
+  ],
+  "interface_headers": [
+    {
+      "obs": "32.2.0",
+      "revision": "1ef34bf48110c2a18184e50e41cd0b1a855e2147",
+      "url": "https://raw.githubusercontent.com/obsproject/obs-websocket/1ef34bf48110c2a18184e50e41cd0b1a855e2147/lib/obs-websocket-api.h",
+      "file": "obs-websocket-api-obs32.2.0.h",
+      "sha256": "c29e8e38ee66c36db79cae86217ab0f270aad39f97e82090809d087c281b7948",
+      "bytes": 7412
+    },
+    {
+      "obs": "33.0.3",
+      "revision": "e28f84975984340e84fc4879cfc05741cc0afde1",
+      "url": "https://raw.githubusercontent.com/obsproject/obs-websocket/e28f84975984340e84fc4879cfc05741cc0afde1/lib/obs-websocket-api.h",
+      "file": "obs-websocket-api-obs33.0.3.h",
+      "sha256": "c29e8e38ee66c36db79cae86217ab0f270aad39f97e82090809d087c281b7948",
+      "bytes": 7412
+    }
+  ],
+  "covered_direct_families": [
+    "OBS libobs and obs-frontend-api",
+    "Qt Core, Gui, Widgets, Network, Svg (Qt Base/Svg source modules)"
+  ],
+  "other_direct_imports": "OS frameworks, standard C/C++ and compiler runtimes; candidate System Libraries review under GPLv3 section 1, not blanket exemption",
+  "limitations": [
+    "No actual complete hosted SDK binary dependency graph retained",
+    "Static imports cannot establish absence of all embedded or runtime-loaded dependencies",
+    "Runtime dependencies of host OBS and Qt are not shipped in these plugin-only packages; evaluate any required corresponding source beyond direct families",
+    "No public source hosting established"
+  ]
+}

@@ -24,7 +24,10 @@ Before a first public release:
   module-only archives, notice content and exact project source verified.
   Exact Linux Qt Base/SVG source packages and packaging patches retrieved
   and member checksums verified; see third-party/hosted-artifact-review.json.
-  Complete remaining linked dependency/build-source inputs and maintained
+  All eight actual module direct-import lists and both pinned WebSocket
+  headers are verified; see third-party/hosted-linkage-review.json.
+  The portable local source-review archive is checksum-verified.
+  Review remaining transitive/build-source scope and maintain public
   corresponding-source availability before approving distribution. Local libobs CMake metadata reports 32.0.1 despite
   installed OBS 32.2.0; do not distribute the local build as an exact
   32.2.0 SDK artifact. Do not publish the bundled runtime archive until standalone
