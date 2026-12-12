@@ -19,6 +19,7 @@ int main(int argc,char **argv){
   check(!lookaheadEligible(true,true,RepeatMode::Off,false,true,60000,41000,current,current,false),"same item excluded");
   check(!lookaheadEligible(true,true,RepeatMode::Off,false,true,60000,41000,current,"https://www.twitch.tv/lofigirl",false),"channel excluded");
   check(!lookaheadEligible(true,true,RepeatMode::Off,false,true,60000,41000,current,"https://www.tiktok.com/@example/video/1234567890",false),"TikTok excluded");
+  check(lookaheadEligible(true,true,RepeatMode::Off,false,true,60000,41000,current,"https://clips.twitch.tv/Example",false),"Twitch clip eligible");
   LookaheadKey key{next,1080,true,100,8,false,"route","engine",9};
   Media m;m.direct="https://example.invalid/file.mp4";
   check(lookaheadResultUsable(m,key,key,1000,2000),"matching fresh resolved item");

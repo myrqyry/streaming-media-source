@@ -28,7 +28,7 @@ inline bool lookaheadEligible(bool enabled,bool autoAdvance,RepeatMode mode,
   const auto extractor=providerExtractor(next);
   return provider==MediaProvider::YouTube||provider==MediaProvider::SoundCloud||
       provider==MediaProvider::Bandcamp||extractor=="twitch:vod"||
-      extractor=="twitch:clip"||extractor=="kick:vod"||extractor=="kick:clip";
+      extractor=="twitch:clips"||extractor=="kick:vod"||extractor=="kick:clip";
 }
 inline bool lookaheadResultUsable(const Media &media,const LookaheadKey &saved,
     const LookaheadKey &wanted,qint64 resolvedAt,qint64 now) {
