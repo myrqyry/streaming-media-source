@@ -24,7 +24,9 @@ real video and mixer audio, pause/seek/resume, generated preview, queue
 editing, YouTube-to-TikTok automatic advancement, stop and source teardown.
 No temporary MP4 remained after the isolated test. Additional TikTok
 posts, TikTok's own natural EOF advancement, cancellation mid-download,
-crash cleanup and Windows/macOS/OBS 33 playback still need qualification.
+and Windows/macOS/OBS 33 playback still need qualification. The owned
+temporary-directory crash-reclamation mechanism has separate Linux
+process tests; an actual interrupted TikTok download is not qualified.
 
 ## Streaming Audio
 

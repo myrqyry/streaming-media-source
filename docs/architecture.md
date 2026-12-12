@@ -26,6 +26,27 @@ private temporary directory. FFmpeg reads the segments on demand. TikTok uses a 
 OBS Media Source renders video and forwards audio into the parent source;
 the child's own output mixer is disabled to avoid double routing.
 
+### Owned temporary media
+
+On POSIX, new manifest and temporary MP4 directories live under a
+versioned per-user private root in the system temporary directory.
+Each directory has a version marker and an exclusive advisory lease
+held until the decoder/source releases the directory. Startup cleanup
+examines at most 64 candidate directories and 256 recognized media files
+per candidate. It removes only same-user, marked directories with an
+acquired lease and no unexpected, linked, nested or recently modified
+entries. A one-hour age threshold is deliberately conservative.
+Legacy temporary paths and unrecognized contents are never swept.
+If the private root or lease cannot be established, ordinary temporary
+directory cleanup remains available without crash reclamation.
+
+The Linux test covers abrupt process exit, aged manifests and MP4s,
+a second process holding an aged lease, ordinary teardown, fresh
+orphans, unknown files and symlink preservation. This does not establish
+cleanup of escaped extractor descendants or arbitrary crashed-process
+files. Windows retains normal temporary-directory destruction only;
+macOS runtime behavior remains unqualified.
+
 ## Isolated playback smoke
 
 Run from the repository root on Linux with a matching OBS installation. This exercises real network playback independently of the [deterministic CI matrix](ci.md).

@@ -5,7 +5,7 @@
 #include <QString>
 #include <memory>
 #include <optional>
-class QTemporaryDir;
+class OwnedMediaTemp;
 struct PlaylistLease;
 enum class MediaProvider {
   Unknown,
@@ -42,7 +42,7 @@ struct Media {
   QString title, direct, manifest, error, videoUrl, audioUrl;
   QByteArray videoPlaylist, audioPlaylist;
   QJsonObject info;
-  std::shared_ptr<QTemporaryDir> temporaryMedia;
+  std::shared_ptr<OwnedMediaTemp> temporaryMedia;
   QString localFile;
   std::shared_ptr<const PlaylistLease> playlistLease;
   QString playbackProxy, directDemuxer; // Ephemeral proxy route and pinned container.

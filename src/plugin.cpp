@@ -30,7 +30,7 @@
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QStringList>
-#include <QTemporaryDir>
+#include "owned-media-temp.hpp"
 #include <QUuid>
 #include <atomic>
 #include <chrono>
@@ -94,11 +94,11 @@ struct Source {
   obs_source_t *parent = nullptr, *child = nullptr;
   const bool audioOnly;
   std::atomic<uint64_t> audioSeen{0};
-  QTemporaryDir temp;
-  std::shared_ptr<QTemporaryDir> activeCache;
+  OwnedMediaTemp temp;
+  std::shared_ptr<OwnedMediaTemp> activeCache;
   std::shared_ptr<const PlaylistLease> activePlaylist;
   QList<std::shared_ptr<const PlaylistLease>> retiredPlaylists;
-  QList<std::shared_ptr<QTemporaryDir>> retiredCaches;
+  QList<std::shared_ptr<OwnedMediaTemp>> retiredCaches;
   std::atomic<bool> closing{false}, accept{false}, loading{false},
       failed{false}, finished{false};
   std::atomic<int64_t> finalDuration{0}, kickClipReportedDuration{0};
@@ -191,7 +191,7 @@ struct Source {
       : parent(s),
         audioOnly(QString::fromUtf8(obs_source_get_unversioned_id(s)) ==
                   "streaming_media_audio"),
-        temp(QDir::tempPath() + "/obs-streaming-media-XXXXXX") {}
+        temp(OwnedMediaTemp::Kind::Manifest) {}
   ~Source() {
     accept = false;
     closing = true;
@@ -389,8 +389,7 @@ struct Source {
       if (closing || epoch != r.id ||
           std::chrono::steady_clock::now() >= deadline)
         return m;
-      auto cache = std::make_shared<QTemporaryDir>(QDir::tempPath() +
-                                                   "/obs-tiktok-XXXXXX");
+      auto cache = std::make_shared<OwnedMediaTemp>(OwnedMediaTemp::Kind::Clip);
       if (!cache->isValid() || QStorageInfo(cache->path()).bytesAvailable() <
                                    2 * TikTokDownloadLimit)
         return m;
@@ -1895,6 +1894,9 @@ bool obs_module_load(void) {
   if(!QCoreApplication::instance())
     coreApplication=std::make_unique<QCoreApplication>(coreArgc,coreArgv);
 #endif
+  const int reclaimed = OwnedMediaTemp::sweep();
+  if (reclaimed)
+    blog(LOG_INFO, "[streaming-media] Reclaimed %d stale temporary media directories", reclaimed);
   const auto networkEnv = QProcessEnvironment::systemEnvironment();
   const auto configuredProxy = playbackProxy(networkEnv);
   if (configuredProxy && !configuredProxy->isEmpty() &&
