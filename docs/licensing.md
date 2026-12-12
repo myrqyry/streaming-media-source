@@ -132,8 +132,26 @@ OBS source archives, dependency release pins and platform patches.
 | 32.2.0 | [tag archive](https://github.com/obsproject/obs-studio/archive/refs/tags/32.2.0.tar.gz) | `c333e4a7d5c4a94c7bb4833f046368e0ac5e981fb3964ca4981b23be1dfbda4a` | 2026-07-15 |
 | 33.0.3 | [tag archive](https://github.com/obsproject/obs-studio/archive/refs/tags/33.0.3.tar.gz) | `b0eff217a972e1dd9951ce24d66595c723dde847461b16de07eb33d75ec34659` | 2026-10-23 |
 
-These are declared build pins, not evidence that a new hosted build has
-used them successfully. Archive or maintain equivalent access to the
+Both OBS archives were retrieved and SHA-256 verified against the shared
+CI pin. The dependency recipe archives were retrieved by immutable commit
+(`8683107a02300923abe4f293920f4b5edc8cb624` for July 15 and
+`cbf0a3d8a0a34c07e822bda22a5f8214f91801d7` for October 23).
+All Qt recipe/checksum/patch files were matched to their Git tree blobs.
+Both Windows and macOS recipes specify Qt 6.11.1; the October macOS recipe
+adds QTBUG-147602 to the July patch set. Qt Base and Qt SVG source archives
+in both the ZIP and tar.xz formats were retrieved and verified against
+the exact hashes in both recipe revisions. The archive URLs, checksums,
+patch lists and sizes are recorded in
+`third-party/hosted-source-pins.json`. Source bytes are retained locally
+for release preparation, not hosted as a public offer yet.
+
+The Linux hosted recipes use distribution-provided Qt packages on Ubuntu
+24.04 for OBS 32 and Ubuntu 26.04 for OBS 33. Do not substitute these
+Windows/macOS Qt sources for the actual Linux source package versions.
+The Qt recipes also build additional modules; these two module archives
+are not a complete inventory of transitive linked dependency source.
+The declared pins and verified source files are not evidence that a new
+hosted build has used them successfully. Archive or maintain equivalent access to the
 actual covered OBS and Qt sources (including relevant patches and
 interface headers), not merely the dependency binary release. For
 Linux distribution packages, record exact source package names and

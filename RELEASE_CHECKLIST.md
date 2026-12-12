@@ -16,7 +16,12 @@ Before a first public release:
   provenance verified. Before module-only publication, complete the exact
   corresponding-source and dependency offer for the actual hosted artifacts.
   All 11 icon origins, hashes and modifications are now mapped in
-  MINGCUTE-NOTICE.md. Local libobs CMake metadata reports 32.0.1 despite
+  MINGCUTE-NOTICE.md.
+  OBS 32/33 upstream source archives, pinned obs-deps Qt build recipes,
+  and Qt Base/SVG 6.11.1 ZIP/tar.xz sources have been checksum-verified
+  and retained locally; see third-party/hosted-source-pins.json.
+  Complete actual hosted Linux source package versions and all remaining
+  linked dependency/build-source inputs before approving distribution. Local libobs CMake metadata reports 32.0.1 despite
   installed OBS 32.2.0; do not distribute the local build as an exact
   32.2.0 SDK artifact. Do not publish the bundled runtime archive until standalone
   yt-dlp corresponding-source and Deno transitive notice obligations are

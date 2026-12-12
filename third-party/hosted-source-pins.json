@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "scope": "upstream source archive and recipe evidence, not a complete corresponding-source offer or hosted build receipt",
+  "ci_engine_revision": "d03a43aa4a574b2ddd35f0e57e7946f7794780c9",
+  "qt_version_for_pinned_windows_and_macos_recipes": "6.11.1",
+  "sources": {
+    "obs": [
+      {
+        "version": "32.2.0",
+        "url": "https://github.com/obsproject/obs-studio/archive/refs/tags/32.2.0.tar.gz",
+        "sha256": "c333e4a7d5c4a94c7bb4833f046368e0ac5e981fb3964ca4981b23be1dfbda4a",
+        "bytes": 16185428,
+        "file": "obs-studio-32.2.0.tar.gz"
+      },
+      {
+        "version": "33.0.3",
+        "url": "https://github.com/obsproject/obs-studio/archive/refs/tags/33.0.3.tar.gz",
+        "sha256": "b0eff217a972e1dd9951ce24d66595c723dde847461b16de07eb33d75ec34659",
+        "bytes": 16258068,
+        "file": "obs-studio-33.0.3.tar.gz"
+      }
+    ],
+    "obs-deps": [
+      {
+        "file": "obs-deps-2026-07-15-8683107a0230.tar.gz",
+        "url": "https://github.com/obsproject/obs-deps/archive/8683107a02300923abe4f293920f4b5edc8cb624.tar.gz",
+        "sha256": "14a95cbdba57e3cbc0f46a156d045f3574e7e1a90b85afb353ef3eaf44ae7e6e",
+        "bytes": 271668,
+        "tag": "2026-07-15",
+        "commit": "8683107a02300923abe4f293920f4b5edc8cb624",
+        "verified_recipe_blobs": 19,
+        "qt_patches": [
+          "deps.qt/patches/Qt6/mac/0001-QTBUG-121351.patch",
+          "deps.qt/patches/Qt6/mac/0002-QTBUG-146665.patch",
+          "deps.qt/patches/Qt6/win/0001-QTBUG-146665.patch"
+        ]
+      },
+      {
+        "file": "obs-deps-2026-10-23-cbf0a3d8a0a3.tar.gz",
+        "url": "https://github.com/obsproject/obs-deps/archive/cbf0a3d8a0a34c07e822bda22a5f8214f91801d7.tar.gz",
+        "sha256": "8a371287051314b28dab25d37d814b9a2125fd5f41e75fc03fa19cee2b6cb50f",
+        "bytes": 275046,
+        "tag": "2026-10-23",
+        "commit": "cbf0a3d8a0a34c07e822bda22a5f8214f91801d7",
+        "verified_recipe_blobs": 20,
+        "qt_patches": [
+          "deps.qt/patches/Qt6/mac/0001-QTBUG-121351.patch",
+          "deps.qt/patches/Qt6/mac/0002-QTBUG-146665.patch",
+          "deps.qt/patches/Qt6/mac/0003-QTBUG-147602.patch",
+          "deps.qt/patches/Qt6/win/0001-QTBUG-146665.patch"
+        ]
+      }
+    ],
+    "qt": [
+      {
+        "file": "qtbase-everywhere-src-6.11.1.tar.xz",
+        "url": "https://download.qt.io/archive/qt/6.11/6.11.1/submodules/qtbase-everywhere-src-6.11.1.tar.xz",
+        "sha256": "d9594a31228aa23ad6b531719a29b45f0f3989fe6c136d45767ea179f233c1ac",
+        "bytes": 50648500,
+        "status": "verified"
+      },
+      {
+        "file": "qtbase-everywhere-src-6.11.1.zip",
+        "url": "https://download.qt.io/archive/qt/6.11/6.11.1/submodules/qtbase-everywhere-src-6.11.1.zip",
+        "sha256": "3529cc37297a5a7aae4486843b9fd41c30df1d79a770f85e240b537dcc327ca5",
+        "bytes": 78584718,
+        "status": "verified"
+      },
+      {
+        "file": "qtsvg-everywhere-src-6.11.1.tar.xz",
+        "url": "https://download.qt.io/archive/qt/6.11/6.11.1/submodules/qtsvg-everywhere-src-6.11.1.tar.xz",
+        "sha256": "7f3cf02f4824bf03c2c5859ea6db173bf1482a1daf24e6cdf7bc78cfa26a8a94",
+        "bytes": 2336944,
+        "status": "verified"
+      },
+      {
+        "file": "qtsvg-everywhere-src-6.11.1.zip",
+        "url": "https://download.qt.io/archive/qt/6.11/6.11.1/submodules/qtsvg-everywhere-src-6.11.1.zip",
+        "sha256": "767730188d4610a89bf8da502f87acf1c8881a3ac54f1e0eb167ab1e08b03a75",
+        "bytes": 3033964,
+        "status": "verified"
+      }
+    ]
+  },
+  "remaining": [
+    "Actual hosted build dependency versions and linkage receipts; Linux runner Qt source packages and patches",
+    "Other Qt and OBS dependency modules required by the actual linked build, plus corresponding build inputs",
+    "Continued source availability and artifact-specific distribution review",
+    "Bundled standalone runtime obligations are separate"
+  ]
+}
