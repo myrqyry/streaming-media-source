@@ -14,8 +14,11 @@ Before a first public release:
 - December 11 licensing review: project GPL-3.0-or-later remains appropriate;
   exact pinned Mingcute/yt-dlp/Deno notice text and shared runtime header
   provenance verified. Before module-only publication, complete the exact
-  corresponding-source and dependency offer plus per-icon origin/notice
-  mapping. Do not publish the bundled runtime archive until standalone
+  corresponding-source and dependency offer for the actual hosted artifacts.
+  All 11 icon origins, hashes and modifications are now mapped in
+  MINGCUTE-NOTICE.md. Local libobs CMake metadata reports 32.0.1 despite
+  installed OBS 32.2.0; do not distribute the local build as an exact
+  32.2.0 SDK artifact. Do not publish the bundled runtime archive until standalone
   yt-dlp corresponding-source and Deno transitive notice obligations are
   documented and satisfied. See the review in [licensing](docs/licensing.md).
 - Review all reachable Git history, not just HEAD, for private URLs,

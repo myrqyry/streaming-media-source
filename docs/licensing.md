@@ -110,10 +110,53 @@ redistribution compliance. In particular:
   required third-party copyright/license notices for that binary have
   not been established. Do not treat this bundle as cleared.
 - **Embedded SVGs:** the Apache license text matches upstream, and the
-  current notice identifies the pin and theme adaptation. Some paths
-  were taken via Colorway. A per-asset source and modification mapping,
-  including any applicable upstream NOTICE and attribution, remains to
-  be completed before public binary distribution.
+  updated notice identifies the pin, Colorway intermediate revision,
+  exact upstream path and SHA-256 for each of the 11 embedded icons.
+  All 11 match upstream optimized package SVGs after outer whitespace
+  removal. Runtime tinting/scaling is documented; the complete pinned
+  upstream tree contains no separate NOTICE file. This closes the
+  identified icon provenance gap for these assets.
+
+### Corresponding-source delivery plan
+
+For each future module-only hosted release, retain and link the exact
+verified project source archive from the same CI run as the binaries.
+Also provide the exact shared CI build scripts and any SDK modifications.
+The current shared CI revision is
+[d03a43a](https://github.com/myrqyry/obs-plugin-ci/tree/d03a43aa4a574b2ddd35f0e57e7946f7794780c9).
+Its `scripts/obs-sdk-pins.json` and `scripts/native_sdk.py` identify the
+OBS source archives, dependency release pins and platform patches.
+
+| CI SDK target | OBS source archive | SHA-256 | OBS dependency release |
+| --- | --- | --- | --- |
+| 32.2.0 | [tag archive](https://github.com/obsproject/obs-studio/archive/refs/tags/32.2.0.tar.gz) | `c333e4a7d5c4a94c7bb4833f046368e0ac5e981fb3964ca4981b23be1dfbda4a` | 2026-07-15 |
+| 33.0.3 | [tag archive](https://github.com/obsproject/obs-studio/archive/refs/tags/33.0.3.tar.gz) | `b0eff217a972e1dd9951ce24d66595c723dde847461b16de07eb33d75ec34659` | 2026-10-23 |
+
+These are declared build pins, not evidence that a new hosted build has
+used them successfully. Archive or maintain equivalent access to the
+actual covered OBS and Qt sources (including relevant patches and
+interface headers), not merely the dependency binary release. For
+Linux distribution packages, record exact source package names and
+versions and include the packaging patches/build inputs; for Windows
+and macOS, identify the actual Qt and OBS dependency source revisions
+used by the pinned dependencies. Record source and object-code hashes
+and keep the source links with every artifact. Verify retrieval and
+required build/install inputs before authorizing a release draft.
+The existing release audit verifies the project source payload; it
+does not independently establish complete corresponding source for all
+linked dependencies.
+
+Local development evidence is separate: the installed candidate's OBS
+runtime is the Ubuntu/PPA package `32.2.0-0obsproject1~noble`, but the
+selected local libobs CMake package reports `32.0.1` and links the
+distribution's newer shared library. Local Qt source package versions
+are `qt6-base 6.4.2+dfsg-21.1build5` and
+`qt6-svg 6.4.2-4ubuntu3`. The exact local SDK header provenance is not
+fully established. Do not present the local binary as an exact pinned
+OBS 32.2.0 SDK build for public distribution. A verified local project
+source archive (the actual build commit) and pinned CI source archive
+have been preserved with artifact checksums; these are not yet a
+complete corresponding-source offer.
 
 Recommended initial release: module-only, with exact corresponding
 source and dependency provenance, and user-initiated upstream runtime
