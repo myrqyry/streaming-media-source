@@ -676,6 +676,8 @@ class MediaDock : public QWidget {
   QPushButton *load, *append;
   PlaylistView *queue;
   QCheckBox *autoplay;
+  QPushButton *shuffle;
+  QComboBox *repeat;
   QTimer *timer;
   QNetworkAccessManager *network;
   QPointer<QNetworkReply> thumbnailReply;
@@ -1294,7 +1296,7 @@ class MediaDock : public QWidget {
     bool present = bool(s);
     bool live = false;
     for (QWidget *w :
-         std::initializer_list<QWidget *>{url, load, append, queue, autoplay})
+         std::initializer_list<QWidget *>{url, load, append, queue, autoplay, repeat})
       w->setEnabled(present);
     load->setEnabled(present && !importProcess && importReceipt.isEmpty());
     append->setEnabled(present && !importProcess && importReceipt.isEmpty());
@@ -1314,6 +1316,10 @@ class MediaDock : public QWidget {
       {
         QSignalBlocker b(autoplay);
         autoplay->setChecked(obs_data_get_bool(d, "auto_advance"));
+      }
+      {
+        QSignalBlocker b(repeat);
+        repeat->setCurrentIndex(static_cast<int>(repeatMode(obs_data_get_int(d, "repeat_mode"))));
       }
       obs_data_release(d);
       calldata_t call;
@@ -1473,6 +1479,7 @@ class MediaDock : public QWidget {
     back->setEnabled(present && duration > 0);
     forward->setEnabled(present && duration > 0);
     next->setEnabled(present && !queueUrls.isEmpty());
+    shuffle->setEnabled(present && queueUrls.size() > 1);
     int row = queue->currentRow();
     up->setEnabled(present && row > 0);
     down->setEnabled(present && row >= 0 && row + 1 < queueUrls.size());
@@ -1631,6 +1638,18 @@ public:
     autoplay = new QCheckBox("Auto advance", this);
     header->addWidget(autoplay);
     layout->addLayout(header);
+    auto modes = new QHBoxLayout;
+    shuffle = new QPushButton("Shuffle", this);
+    shuffle->setObjectName("media-queue-shuffle");
+    shuffle->setToolTip("Shuffle upcoming items once");
+    repeat = new QComboBox(this);
+    repeat->setObjectName("media-queue-repeat");
+    repeat->setAccessibleName("Repeat mode");
+    repeat->addItems({"Repeat off", "Repeat one", "Repeat queue"});
+    repeat->setToolTip("Repeat one after natural end; repeat queue requires Auto advance");
+    modes->addWidget(shuffle);
+    modes->addWidget(repeat, 1);
+    layout->addLayout(modes);
     queueDuration = new QLabel(this);
     queueDuration->setObjectName("media-queue-duration");
     queueDuration->setProperty("class", "text-muted");
@@ -1851,6 +1870,9 @@ public:
             [this] { queueAction("move", queue->currentRow() + 1); });
     connect(remove, &QToolButton::clicked, this,
             [this] { queueAction("remove"); });
+    connect(shuffle, &QPushButton::clicked, this, [this] { action("shuffle"); });
+    connect(repeat, qOverload<int>(&QComboBox::activated), this,
+            [this](int mode) { action("repeat", {}, -1, mode); });
     connect(autoplay, &QCheckBox::toggled, this, [this](bool checked) {
       action("autoplay", {}, -1, checked ? 1 : 0);
     });

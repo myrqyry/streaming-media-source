@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QRandomGenerator>
 #include <QUrl>
 #include <QUrlQuery>
 #include <algorithm>
@@ -88,6 +89,31 @@ MediaQueue MediaQueue::fromJson(const QString &json) {
     if (v.isString())
       q.append(v.toString());
   return q;
+}
+RepeatMode repeatMode(qint64 value) {
+  return value == 1 ? RepeatMode::One : value == 2 ? RepeatMode::Queue : RepeatMode::Off;
+}
+void MediaQueue::shuffle() {
+  for (int i = int(urls.size()) - 1; i > 0; --i)
+    urls.swapItemsAt(i, QRandomGenerator::global()->bounded(i + 1));
+}
+QString MediaQueue::naturalNext(const QString &completed, RepeatMode mode, bool autoAdvance) {
+  if (mode == RepeatMode::One)
+    return completed;
+  if (!autoAdvance)
+    return {};
+  if (mode != RepeatMode::Queue)
+    return take(0);
+  if (urls.isEmpty())
+    return completed;
+  // Rotate transactionally, including at the 100-entry limit. Never lose
+  // the completed item when the serialized queue cannot retain it.
+  auto rotated = *this;
+  auto next = rotated.take(0);
+  if (!rotated.append(completed) || rotated.serialize().size() > 100000)
+    return {};
+  *this = std::move(rotated);
+  return next;
 }
 QString MediaQueue::serialize() const {
   return QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(urls))

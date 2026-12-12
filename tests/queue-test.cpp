@@ -28,6 +28,27 @@ int main(int argc, char **argv) {
         "FIFO with empty boundary");
   check(MediaQueue::fromJson("[1,\"bad\"]").items().isEmpty(),
         "reject malformed entries");
+  MediaQueue modes;
+  modes.append(b);modes.append(c);
+  auto before=modes.serialize();
+  check(modes.naturalNext(a,RepeatMode::Off,false).isEmpty()&&modes.serialize()==before,"off without auto advance");
+  check(modes.naturalNext(a,RepeatMode::One,false)==a&&modes.serialize()==before,"repeat one leaves queue intact");
+  check(modes.naturalNext(a,RepeatMode::Queue,false).isEmpty()&&modes.serialize()==before,"repeat queue requires auto advance");
+  check(modes.naturalNext(a,RepeatMode::Queue,true)==b&&modes.items()==QStringList({c,a}),"repeat rotates completed item");
+  check(modes.naturalNext(b,RepeatMode::Off,true)==c&&modes.items()==QStringList({a}),"off consumes next");
+  MediaQueue single;
+  check(single.naturalNext(a,RepeatMode::Queue,true)==a&&single.items().isEmpty(),"repeat single-item queue");
+  check(repeatMode(-1)==RepeatMode::Off&&repeatMode(3)==RepeatMode::Off,"invalid settings use off");
+  MediaQueue cycle;
+  for(int i=0;i<100;++i)cycle.append(b);
+  check(cycle.naturalNext(a,RepeatMode::Queue,true)==b&&cycle.items().size()==100&&cycle.items().last()==a,"full queue preserves completed item");
+  MediaQueue shuffled;
+  shuffled.append(a);shuffled.append(b);shuffled.append(c);shuffled.append(a);
+  auto expected=shuffled.items();expected.sort();
+  bool reordered=false;
+  auto initial=shuffled.items();
+  for(int i=0;i<20;++i){shuffled.shuffle();auto actual=shuffled.items();actual.sort();check(actual==expected,"shuffle preserves exact multiset");reordered|=shuffled.items()!=initial;}
+  check(reordered,"shuffle changes visible order");
   check(videoId(a) == "aqz-KE-bpKQ" && videoId(b) == "BaW_jenozKc",
         "video IDs");
   check(videoId("https://youtube.com.evil.test/watch?v=BaW_jenozKc").isEmpty(),

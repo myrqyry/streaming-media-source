@@ -110,6 +110,22 @@ exit 1
   obs_source_update(s,patch);
   obs_data_release(patch);
   check(waitFor([&]{return snapshot(s).value("queue").toObject().value("current").toString().isEmpty();}),"external URL clear reflected");
+  auto command=[](obs_source_t *source,const char *op,int target=-1){
+    calldata_t c;calldata_init(&c);
+    calldata_set_string(&c,"op",op);calldata_set_string(&c,"url","");
+    calldata_set_int(&c,"row",-1);calldata_set_int(&c,"target",target);
+    check(proc_handler_call(obs_source_get_proc_handler(source),"streaming_media_command",&c),"local queue command");
+    calldata_free(&c);
+  };
+  auto mode=[](obs_source_t *source){
+    auto *d=obs_source_get_settings(source);
+    const auto value=obs_data_get_int(d,"repeat_mode");obs_data_release(d);return value;
+  };
+  command(s,"repeat",2);
+  check(waitFor([&]{return mode(s)==2;}),"repeat selection persisted on Core source");
+  check(snapshot(s).value("queue").toObject().value("items").toArray()==QJsonArray{first,second},"repeat setting leaves queue unchanged");
+  command(s,"repeat",0);
+  check(waitFor([&]{return mode(s)==0;}),"repeat off persisted");
   // Exercise opt-in behavior on real OBS settings, source tick and worker.
   const auto item=[](const char *id){return QString("https://www.youtube.com/watch?v=")+id;};
   const auto bad=item("private0001");
@@ -148,6 +164,13 @@ exit 1
   check(expect(source,b4,{first,second}),"bounded three consecutive skips");
   obs_source_media_next(source);
   check(expect(source,second,{}),"explicit next resets skip budget");
+  release(source);
+  source=makeSource(bad,{first},false,false);
+  command(source,"repeat",1);
+  check(waitFor([&]{return mode(source)==1;}),"repeat-one set");
+  check(expect(source,bad,{first}),"repeat one does not loop resolution failure");
+  obs_source_media_next(source);
+  check(expect(source,first,{}),"manual next bypasses repeat one");
   release(source);
   source=makeSource(bad,{bad,first},true,true);
   check(expect(source,bad,{bad,first}),"duplicate next item not auto-reopened");

@@ -175,6 +175,7 @@ struct Source {
   // once on the video tick, after manual commands and current settings.
   struct SkipTicket { uint64_t generation; QString url; };
   std::optional<SkipTicket> skipFailure, skipContinuation;
+  std::optional<SkipTicket> endContinuation;
   int consecutiveSkips = 0;
   static constexpr int maxConsecutiveSkips = 3;
   PlaybackHealth playbackHealth;
@@ -839,7 +840,7 @@ struct Source {
     calldata_set_string(call,"status","invalid");
     if(cmd.expectedQueue.isEmpty()||cmd.expectedQueue.size()>110000||
        !QJsonDocument::fromJson(cmd.expectedQueue.toUtf8()).isObject())return;
-    const QStringList ops={"append","remove","move","clear","autoplay","load","play","next"};
+    const QStringList ops={"append","remove","move","clear","autoplay","load","play","next","shuffle"};
     if(!ops.contains(cmd.op))return;
     if((cmd.op=="append"||cmd.op=="load")&&!validSourceMediaUrl(cmd.url,s->audioOnly))return;
     std::lock_guard<std::mutex> lock(s->mutex);
@@ -1093,6 +1094,7 @@ struct Source {
       skipFailure.reset();
     }
     bool ended = false;
+    uint64_t endedGeneration = 0;
     if (!accept)
       publishInactiveHealth();
     if (accept) {
@@ -1241,6 +1243,7 @@ struct Source {
           audioHandoff->reset(epoch.load());
         clearChild();
         if (ended) {
+          endedGeneration = gen;
           finalDuration = lastDuration;
           finished = true;
           markStopped();
@@ -1306,6 +1309,8 @@ struct Source {
     auto original = q.serialize();
     QString url = QString::fromUtf8(obs_data_get_string(settings, "url"));
     bool autoAdvance = obs_data_get_bool(settings, "auto_advance");
+    auto mode = repeatMode(obs_data_get_int(settings, "repeat_mode"));
+    const auto initialMode = mode;
     bool remoteEnabled = obs_data_get_bool(settings, "remote_requests");
     const bool skipEnabled = obs_data_get_bool(settings, "skip_unavailable");
     obs_data_release(settings);
@@ -1334,6 +1339,7 @@ struct Source {
           if(!q.move(c.row,c.target))outcome="invalid";
         }else if(c.op=="clear")q=MediaQueue{};
         else if(c.op=="autoplay")autoAdvance=c.target!=0;
+        else if(c.op=="shuffle")q.shuffle();
         else if(c.op=="load"){url=canonicalMediaUrl(c.url);load=true;}
         else if(c.op=="play"||c.op=="next"){
           auto chosen=q.take(c.op=="next"?0:c.row);
@@ -1377,6 +1383,10 @@ struct Source {
         q = MediaQueue{};
       else if (c.op == "autoplay")
         autoAdvance = c.target != 0;
+      else if (c.op == "repeat" && c.target >= 0 && c.target <= 2)
+        mode = repeatMode(c.target);
+      else if (c.op == "shuffle")
+        q.shuffle();
       else if (c.op == "load" && validSourceMediaUrl(c.url, audioOnly)) {
         auto twitch = canonicalProviderUrl(c.url);
         url = twitch.isEmpty() ? c.url : twitch;
@@ -1389,9 +1399,22 @@ struct Source {
         load = true;
       }
     }
-    if (ended && autoAdvance && !load && !q.items().isEmpty()) {
-      url = q.take(0);
-      load = true;
+    bool naturalLoad = false;
+    if (ended && !load && finished && !desiredPaused) {
+      std::lock_guard<std::mutex> lock(mutex);
+      if (endedGeneration == epoch.load() && commands.empty() &&
+          !pendingSegmentSeek && current.url == url.trimmed() &&
+          finished && !desiredPaused) {
+        auto candidate = q;
+        auto chosen = candidate.naturalNext(url, mode, autoAdvance);
+        if (validSourceMediaUrl(chosen, audioOnly)) {
+          q = std::move(candidate);
+          url = chosen;
+          load = naturalLoad = true;
+          if (url != initialUrl)
+            endContinuation = SkipTicket{endedGeneration, url.trimmed()};
+        }
+      }
     }
     if (skip && skipEnabled && autoAdvance && !load && local.empty() &&
         !ended && failed && !desiredPaused && !q.items().isEmpty() &&
@@ -1415,10 +1438,11 @@ struct Source {
         }
       }
     }
-    if (original != q.serialize() || initialAuto != autoAdvance || load) {
+    if (original != q.serialize() || initialAuto != autoAdvance || initialMode != mode || load) {
       auto patch = obs_data_create();
       obs_data_set_string(patch, "queue", qPrintable(q.serialize()));
       obs_data_set_bool(patch, "auto_advance", autoAdvance);
+      obs_data_set_int(patch, "repeat_mode", static_cast<int>(mode));
       if (load) {
         // A manual selection wins over a scheduled retry.
         if (recovery.waiting())
@@ -1427,7 +1451,8 @@ struct Source {
       }
       obs_source_update(parent, patch);
       obs_data_release(patch);
-      if (load && url == initialUrl)
+      if (load && url == initialUrl &&
+          (!naturalLoad || (finished && !desiredPaused && endedGeneration == epoch.load())))
         reload();
     }
 #ifdef STREAMING_MEDIA_CORE_ONLY
@@ -1703,9 +1728,15 @@ struct Source {
       r.resumeMs = restored->position;
       r.startupPaused = restored->mode == ResumeMode::Paused;
     }
-    bool changed, continueSkip = false, cancelledSkip = false;
+    bool changed, continueSkip = false, cancelledSkip = false, cancelledEnd = false;
     {
       std::lock_guard<std::mutex> l(mutex);
+      if (endContinuation && r.url == endContinuation->url) {
+        cancelledEnd = endContinuation->generation != epoch.load() || !finished || desiredPaused;
+        endContinuation.reset();
+      } else if (r.url != current.url) {
+        endContinuation.reset();
+      }
       if (skipContinuation && r.url == skipContinuation->url) {
         continueSkip = skipContinuation->generation == epoch.load() && failed && !desiredPaused;
         cancelledSkip = !continueSkip;
@@ -1736,7 +1767,7 @@ struct Source {
     if (changed) {
       if (!initial)
         skipInitialActivation = false;
-      if (cancelledSkip) {
+      if (cancelledSkip || cancelledEnd) {
         markStopped();
         return;
       }
@@ -1751,6 +1782,7 @@ struct Source {
       std::lock_guard<std::mutex> l(mutex);
       r = current;
       skipContinuation.reset();
+      endContinuation.reset();
     }
     queue(r);
   }
@@ -1768,6 +1800,7 @@ void defaults(obs_data_t *s) {
   obs_data_set_default_bool(s, "resume_on_startup", true);
   obs_data_set_default_string(s, "queue", "[]");
   obs_data_set_default_bool(s, "auto_advance", false);
+  obs_data_set_default_int(s, "repeat_mode", 0);
   obs_data_set_default_bool(s, "skip_unavailable", false);
   obs_data_set_default_bool(s, "remote_requests", false);
 }
@@ -1790,6 +1823,11 @@ obs_properties_t *properties(void *) {
   obs_property_int_set_suffix(buffer, " MB");
   obs_properties_add_bool(p, "restart", "Restart on scene activation");
   obs_properties_add_bool(p, "auto_recover", "Recover interrupted playback");
+  auto *repeat = obs_properties_add_list(p, "repeat_mode", "Repeat",
+      OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+  obs_property_list_add_int(repeat, "Off", 0);
+  obs_property_list_add_int(repeat, "One", 1);
+  obs_property_list_add_int(repeat, "Queue (with Auto advance)", 2);
   auto *skip = obs_properties_add_bool(p, "skip_unavailable",
                                       "Skip private or removed items (with Auto advance)");
   obs_property_set_long_description(skip,

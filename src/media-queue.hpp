@@ -1,6 +1,8 @@
 #pragma once
 #include <QStringList>
 #include <mutex>
+enum class RepeatMode { Off, One, Queue };
+RepeatMode repeatMode(qint64 value);
 class MediaQueue {
   QStringList urls;
 
@@ -13,6 +15,8 @@ public:
                         bool enabled);
   bool move(int from, int to);
   QString take(int index);
+  void shuffle();
+  QString naturalNext(const QString &completed, RepeatMode mode, bool autoAdvance);
 };
 QString videoId(const QString &url);
 QString canonicalMediaUrl(const QString &url);

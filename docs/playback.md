@@ -106,7 +106,31 @@ Choose the action that matches what you want to happen:
 
 The queue limit is shared across providers within each source. Video and audio sources maintain separate queues. Large playlists are
 truncated rather than paginated; importing the same playlist again may add
-duplicates. Shuffle and repeat are not yet implemented.
+duplicates.
+
+### Shuffle and repeat
+
+**Shuffle** is an explicit one-shot reorder of the upcoming list, not a
+persistent randomized playback policy. It preserves all entries (including
+duplicates) and never reloads the current item. The repeat selector persists
+per source: Off is the default, One reopens the completed VOD independently
+of Auto advance, and Queue requires Auto advance and rotates the completed
+item to the tail. Queue mode also repeats a single current item when no
+upcoming entries remain. Rotation preserves the 100-entry limit; a rotation
+that cannot fit the serialized queue budget leaves the queue unchanged.
+Repeat operates only on observed natural finite-media endings, never an
+extractor failure, premature decoder end or live disconnect. Manual Next
+consumes the first upcoming item regardless of repeat mode. Stop does not
+start another item. Unavailable-item skipping is separate and does not
+reinsert failed items.
+
+Linux isolated native Twitch test: shuffle via the dock, repeat selection
+via the combo activation signal, natural end of the actual progressive clip,
+same clip restarted with queue preserved, another natural end rotating the
+clip to the tail and starting an indexed VOD with changing video and mixer
+audio, then Stop and teardown. The audio source shares the same queue
+implementation; native audio-only repeat playback and other platforms
+remain unqualified.
 
 **Verified in 0.6.0:** the bundled engine imported a public Blender uploads
 playlist with an empty PATH and a fresh HOME. Queue added 99 entries alongside

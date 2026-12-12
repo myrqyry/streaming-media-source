@@ -622,10 +622,81 @@ int main(int argc, char **argv) {
       kickMode == "clip";
   const bool vodMode = qEnvironmentVariableIntValue("SMOKE_TWITCH_VOD") != 0 ||
                        kickMode == "vod";
-  const bool resumeOnly =
+  const bool repeatSmoke = qEnvironmentVariableIntValue("SMOKE_REPEAT") != 0;
+  const bool resumeOnly = repeatSmoke ||
       qEnvironmentVariableIntValue("SMOKE_RESUME_ONLY") != 0;
+  bool repeatPass = false;
+  if (repeatSmoke && playing && !liveMode) {
+    const QString initial = currentUrl(s);
+    const QString nextUrl = qEnvironmentVariable("SMOKE_REPEAT_NEXT",
+        "https://www.twitch.tv/videos/2931942986");
+    std::unique_ptr<QWidget> controls(createMediaDockWidget(
+        qEnvironmentVariable("SMOKE_MODULE_DATA",tmp.path()) + "/runtime",
+        tmp.filePath("runtime")));
+    controls->resize(360,600);controls->show();
+    auto *shuffle = controls->findChild<QPushButton*>("media-queue-shuffle");
+    auto *repeat = controls->findChild<QComboBox*>("media-queue-repeat");
+    auto repeatSetting = [&]{
+      auto *settings=obs_source_get_settings(s);
+      auto mode=obs_data_get_int(settings,"repeat_mode");
+      obs_data_release(settings);return mode;
+    };
+    auto chooseRepeat = [&](int mode){
+      if (!repeat || !repeat->isEnabled()) return false;
+      repeat->setCurrentIndex(mode);
+      // Simulate a committed user selection; the same signal is emitted by
+      // selecting an entry in the native combo popup.
+      QMetaObject::invokeMethod(repeat,"activated",Qt::DirectConnection,Q_ARG(int,mode));
+      return until(3,[&]{return repeatSetting()==mode&&repeat->currentIndex()==mode;});
+    };
+    std::atomic<int> starts{0},ends{0};
+    auto countSignal=[](void*p,calldata_t*){++*static_cast<std::atomic<int>*>(p);};
+    auto *signalsHandler=obs_source_get_signal_handler(s);
+    signal_handler_connect(signalsHandler,"media_started",countSignal,&starts);
+    signal_handler_connect(signalsHandler,"media_ended",countSignal,&ends);
+    queueCommand(s,"append",qPrintable(nextUrl));
+    queueCommand(s,"append",qPrintable(initial));
+    bool populated=until(3,[&]{return queued(s).size()==2&&shuffle&&shuffle->isEnabled();});
+    bool shuffled=false;
+    if(populated){
+      const auto original=queued(s);
+      auto expected=original;expected.sort();
+      for(int i=0;i<12&&!shuffled;++i){
+        shuffle->click();
+        shuffled=until(1,[&]{auto actual=queued(s);if(actual==original)return false;actual.sort();return actual==expected;});
+      }
+    }
+    queueCommand(s,"clear");
+    queueCommand(s,"append",qPrintable(nextUrl));
+    bool seeded=until(3,[&]{return queued(s)==QStringList{nextUrl};});
+    auto endAndRestart=[&](const QString &expectedUrl, const QStringList &expectedQueue){
+      const auto n=starts.load(), e=ends.load(), samples=mixed.load(), pixels=changedFrames.load();
+      const auto duration=obs_source_media_get_duration(s);
+      if(duration<5000)return false;
+      const auto target=duration-6000;
+      if(target>obs_source_media_get_time(s)+500)obs_source_media_set_time(s,target);
+      return until(45,[&]{
+        return ends>e&&starts>n&&currentUrl(s)==expectedUrl&&queued(s)==expectedQueue&&
+          obs_source_media_get_state(s)==OBS_MEDIA_STATE_PLAYING&&
+          obs_source_media_get_time(s)>1000&&obs_source_media_get_time(s)<15000&&
+          mixed>samples+15&&(audioMode||changedFrames>pixels+5);
+      });
+    };
+    bool one=seeded&&chooseRepeat(1)&&endAndRestart(initial,{nextUrl});
+    queueCommand(s,"autoplay","",-1,1);
+    bool all=one&&chooseRepeat(2)&&endAndRestart(nextUrl,{initial});
+    obs_source_media_stop(s);
+    bool stopped=until(3,[&]{return obs_source_media_get_state(s)==OBS_MEDIA_STATE_STOPPED;});
+    std::this_thread::sleep_for(800ms);
+    stopped=stopped&&obs_source_media_get_state(s)==OBS_MEDIA_STATE_STOPPED&&queued(s)==QStringList{initial};
+    signal_handler_disconnect(signalsHandler,"media_started",countSignal,&starts);
+    signal_handler_disconnect(signalsHandler,"media_ended",countSignal,&ends);
+    repeatPass=shuffled&&one&&all&&stopped;
+    fprintf(stderr,"REPEAT_SMOKE shuffle=%d one=%d queue=%d stop=%d starts=%d ends=%d pass=%d\n",
+      shuffled,one,all,stopped,starts.load(),ends.load(),repeatPass);
+  }
   bool plainResume = false, resumeVideo = audioMode, dockResume = false;
-  if (resumeOnly && playing && !liveMode) {
+  if (resumeOnly && !repeatSmoke && playing && !liveMode) {
     obs_source_media_play_pause(s, true);
     bool paused = until(3, [&] {
       return obs_source_media_get_state(s) == OBS_MEDIA_STATE_PAUSED;
@@ -687,7 +758,7 @@ int main(int argc, char **argv) {
     controls.reset();
   }
   bool pause = false, seek = false, resume = false;
-  if (playing && !liveMode) {
+  if (playing && !repeatSmoke && !liveMode) {
     obs_source_media_play_pause(s, true);
     until(3, [&] {
       return obs_source_media_get_state(s) == OBS_MEDIA_STATE_PAUSED;
@@ -756,6 +827,7 @@ int main(int argc, char **argv) {
     obs_wait_for_destroy_queue();
     pump();
     obs_shutdown();
+    if (repeatSmoke) return released && repeatPass ? 0 : 1;
     return released && playing && plainResume && resumeVideo && dockResume &&
                    pause && seek && resume
                ? 0
