@@ -12,6 +12,9 @@ dimensions are sampled on the video tick and exposed atomically; the dock
 reads the snapshot rather than acquiring nested source filter locks.
 Decoder updates must be applied before accepting new playback output.
 This removes the lock inversion identified in a production freeze stack.
+VOD progress serializes seek, reset, observation and position reads with
+a dedicated mutex; seek confirmation uses overflow-safe timestamp
+differences. This protects progress state, not the entire decoder lifecycle.
 
 ## Architecture
 

@@ -51,6 +51,10 @@ rows are requested, one at a time; unavailable metadata falls back to
 the video ID without blocking playback. The delegate inherits the OBS
 theme and selection palette. Queue entries remain original URLs in
 scene settings.
+YouTube thumbnail completion uses the same fixed request URL as the
+visible-row fetch, independent of extractor thumbnail metadata. Changed
+provider URLs discard stale decoded thumbnails; captured playback frames
+retain priority.
 
 ### Import collections
 

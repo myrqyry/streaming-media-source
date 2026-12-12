@@ -82,6 +82,24 @@ int main(int argc,char **argv) {
     check(thumbs.request(0,{"old",encoded,QSize(160,90),{}}),"queue old preview");
     check(thumbs.request(0,{"latest",encoded,QSize(160,90),{}}),"queue latest preview");
     check(waitFor([&]{auto r=thumbs.take(0);if(!r)return false;check(r->id=="latest"&&!r->image.isNull()&&r->image.pixelColor(0,0)==QColor(Qt::blue),"newest preview pixels");return true;}),"thumbnail worker result");
+    media::CachedPlaylistItem cached;
+    const QString id="jNQXAC9IVRw";
+    const QString request="https://i.ytimg.com/vi/"+id+"/mqdefault.jpg";
+    cached.metadata.details["thumbnail"]="https://i.ytimg.com/vi/"+id+"/maxresdefault.webp";
+    check(thumbs.request(1,{id,encoded,QSize(160,90),request}),"queue YouTube thumbnail");
+    check(waitFor([&]{auto r=thumbs.take(1);if(!r)return false;cached.completeThumbnail(*r);return true;}),"queue thumbnail decoded");
+    check(cached.imageDone&&!cached.image.isNull()&&cached.image.pixelColor(0,0)==QColor(Qt::blue),"YouTube fixed thumbnail accepted despite metadata URL");
+    media::CachedPlaylistItem provider;
+    provider.metadata.details["thumbnail"]="https://static-cdn.jtvnw.net/new.jpg";
+    media::ThumbResult stale{"https://www.twitch.tv/example",img,"https://static-cdn.jtvnw.net/old.jpg"};
+    provider.completeThumbnail(stale);
+    check(!provider.imageDone&&provider.image.isNull(),"stale provider thumbnail rejected");
+    stale.url=provider.metadata.details.value("thumbnail").toString();
+    provider.completeThumbnail(stale);
+    check(provider.imageDone&&!provider.image.isNull(),"current provider thumbnail accepted");
+    cached.generated=true;cached.image.fill(Qt::red);
+    media::ThumbResult late{id,img,request};cached.completeThumbnail(late);
+    check(cached.image.pixelColor(0,0)==QColor(Qt::red),"generated frame retains priority");
     thumbs.stop();
     obs_shutdown();puts("PASS native asynchronous image source");return 0;
 }

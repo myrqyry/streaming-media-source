@@ -1,5 +1,7 @@
 #pragma once
 #include "runtime/asset-worker.hpp"
+#include "playlist-metadata.hpp"
+#include <QUrl>
 #include <QBuffer>
 #include <QImageReader>
 #include <QImage>
@@ -23,6 +25,23 @@ inline QImage decodeThumbnail(const QByteArray &bytes, QSize target) {
 }
 struct ThumbJob { QString id; QByteArray bytes; QSize target; QString url; };
 struct ThumbResult { QString id; QImage image; QString url; };
+// Cache keys are YouTube video IDs or canonical provider URLs.
+inline QUrl queueThumbnailUrl(const QString &id, const PlaylistMetadata &metadata) {
+  return id.startsWith("https://") ? QUrl(metadata.details.value("thumbnail").toString())
+                                  : QUrl("https://i.ytimg.com/vi/"+id+"/mqdefault.jpg");
+}
+struct CachedPlaylistItem {
+  PlaylistMetadata metadata;
+  QImage image;
+  bool titleDone = false, imageDone = false, generated = false;
+  void completeThumbnail(ThumbResult &result) {
+    const auto expected = queueThumbnailUrl(result.id, metadata);
+    if (!generated && !expected.isEmpty() && expected == QUrl(result.url)) {
+      imageDone = true;
+      if (!result.image.isNull()) image = std::move(result.image);
+    }
+  }
+};
 using ThumbWorker=starter::runtime::AssetWorker<ThumbJob,ThumbResult,2>;
 inline std::optional<ThumbResult> decodeThumbJob(const ThumbJob &j) {
   try {return ThumbResult{j.id,decodeThumbnail(j.bytes,j.target),j.url};}

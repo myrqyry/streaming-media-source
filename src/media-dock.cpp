@@ -298,11 +298,7 @@ public:
     p->restore();
   }
 };
-struct CachedPlaylistItem {
-  PlaylistMetadata metadata;
-  QImage image;
-  bool titleDone = false, imageDone = false, generated = false;
-};
+using media::CachedPlaylistItem;
 class MediaDock : public QWidget {
   QVBoxLayout *mainLayout = nullptr;
   QProcess *importProcess = nullptr;
@@ -1181,7 +1177,7 @@ class MediaDock : public QWidget {
           cached->imageDone = true;
           continue;
         }
-        address = QUrl(url);
+        address = media::queueThumbnailUrl(id, cached->metadata);
       } else if (metadata) {
         address = QUrl("https://www.youtube.com/oembed");
         QUrlQuery query;
@@ -1189,7 +1185,7 @@ class MediaDock : public QWidget {
         query.addQueryItem("format", "json");
         address.setQuery(query);
       } else
-        address = QUrl("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg");
+        address = media::queueThumbnailUrl(id, cached->metadata);
       QNetworkRequest request(address);
       request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                            QNetworkRequest::ManualRedirectPolicy);
@@ -1270,11 +1266,7 @@ class MediaDock : public QWidget {
     if (auto r = thumbnails.take(1)) {
       playlistDecodePending = false;
       if (auto *cached = playlistCache.object(r->id)) {
-        const auto url = cached->metadata.details.value("thumbnail").toString();
-        if (!cached->generated && (url.isEmpty() || QUrl(url) == QUrl(r->url))) {
-          cached->imageDone = true;
-          if (!r->image.isNull()) cached->image = std::move(r->image);
-        }
+        cached->completeThumbnail(*r);
         refreshQueueMetadata(r->id);
       }
     }

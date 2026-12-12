@@ -2,6 +2,9 @@
 #include <QCoreApplication>
 #include <cstdlib>
 #include <iostream>
+#include <atomic>
+#include <thread>
+#include <limits>
 void check(bool yes, const char *msg) {
   if (!yes) {
     std::cerr << msg << "\n";
@@ -114,4 +117,20 @@ int main(int argc, char **argv) {
         "backward seek does not advance queue");
   progress.reset();
   check(progress.position() == 0, "new playback clears progress");
+  progress.seek(std::numeric_limits<qint64>::max());
+  progress.observe(std::numeric_limits<qint64>::max()-1);
+  check(progress.position()==std::numeric_limits<qint64>::max()-1,
+        "seek confirmation near clock limit");
+  std::atomic<bool> start{false},valid{true};
+  auto wait=[&]{while(!start.load(std::memory_order_acquire))std::this_thread::yield();};
+  std::thread seeker([&]{wait();for(int i=0;i<100000;++i){progress.seek(i%2?45000:0);if(i%17==0)progress.reset();}});
+  std::thread decoder([&]{wait();for(int i=0;i<100000;++i)progress.observe(i%64000);});
+  std::thread reader([&]{wait();for(int i=0;i<100000;++i){auto pos=progress.position();if(pos<0)valid=false;}});
+  start.store(true,std::memory_order_release);
+  seeker.join();decoder.join();reader.join();
+  check(valid,"concurrent progress never negative");
+  progress.seek(45000);progress.observe(633000);
+  check(progress.position()==0,"old timestamp still rejected after concurrent activity");
+  progress.observe(45000);check(progress.position()==45000,"seek confirmation after concurrent activity");
+
 }

@@ -1592,6 +1592,14 @@ struct Source {
       current.resumeMs = 0;
       current.startupPaused = false;
       current.startupRestore = false;
+#ifdef STREAMING_MEDIA_CORE_ONLY
+      // OBS applies external settings on the video update path. Publish the
+      // same settings representation used by checked queue commands.
+      publishQueueLocked(queueSnapshot(
+          MediaQueue::fromJson(QString::fromUtf8(obs_data_get_string(d, "queue"))),
+          QString::fromUtf8(obs_data_get_string(d, "url")),
+          obs_data_get_bool(d, "auto_advance")));
+#endif
     }
     if (restored && restored->mode == ResumeMode::Stopped) {
       markStopped();

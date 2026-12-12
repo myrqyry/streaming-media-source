@@ -129,8 +129,10 @@ QString MediaQueue::appendRequest(const QString &url, const QString &current,
 void VodProgress::observe(qint64 ms) {
   if (ms < 0)
     return;
+  std::lock_guard<std::mutex> lock(mutex);
   if (target >= 0) {
-    if (ms < target - 2000 || ms > target + 2000)
+    // Both positions are nonnegative, so their difference cannot overflow.
+    if ((ms >= target ? ms - target : target - ms) > 2000)
       return;
     target = -1;
   }
