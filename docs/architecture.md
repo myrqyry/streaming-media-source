@@ -214,6 +214,45 @@ already exited or after an OBS crash, or bound Qt's internal pipe buffering.
 Windows retains direct-child termination pending Job Object qualification;
 macOS process-group behavior has not been tested on that host.
 
+## Revision-aware dock snapshot, version 1
+
+Both modules expose the additive `streaming_media_snapshot_v1` source
+procedure. Input `seenRev` is zero for a forced full receipt or the last
+accepted positive revision. Outputs `rev` and `full` identify a receipt.
+A full receipt carries the applied URL, raw queue settings, Auto advance,
+repeat mode, title, error, normalized metadata JSON and dimensions.
+Every valid receipt includes playback phase, sample/progress age, recovery
+attempts, observed buffering and audio queue/overflow health. Static
+fields are omitted when the revision matches. The fields are typed
+calldata rather than another JSON envelope.
+
+The source compares implicitly shared static strings and scalar values
+under its existing mutex on read; no manual writer revision bumps or
+tick-owned JSON serialization are necessary. Revisions are monotonic
+across source instances in the module. Health is sampled once for playback
+and buffering, then checked against the decoder generation and seek
+serial; a crossing transport transition returns revision zero. This
+is not an atomic transaction with the separate OBS playback clock,
+decoder state or audio callback. Applied settings can lag a pending OBS
+settings update until its callback runs.
+
+The dock resets its receipt on source change or absence, forces a full
+refresh every 16 polls (nominally four seconds), and falls back to legacy
+procedures/settings on missing or invalid receipts. Five regular
+status/info/health calls become one; preview capture and native clock
+queries retain their existing paths. Queue parsing was already gated on
+the queue string, and remains gated. Unchanged receipts avoid metadata
+JSON parsing. No CPU-time or lock-contention improvement is claimed
+without profiling.
+
+Linux native Core source tests cover initial/full and unchanged receipts,
+applied settings revisions and error publication. A dock fixture covers
+full/delta, health labels, changed metadata, absent/invalid receipt
+fallback and restoration. Real Twitch indexed VOD playback, dock pause/
+resume, external pause/resume, seek, video/audio and teardown passed.
+Cross-platform and exhaustive concurrent transport qualification remain
+outstanding.
+
 ## Local playback health, version 1
 
 Optional native consumers can call the source procedure

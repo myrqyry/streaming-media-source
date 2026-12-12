@@ -19,6 +19,8 @@
 #include <QFont>
 #include <QImage>
 #include <QLabel>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
@@ -350,10 +352,26 @@ int main(int argc, char **argv) {
   auto *fixture =
       obs_source_create(info.id, "Control fixture", nullptr, nullptr);
   check(fixture, "create controllable fixture");
+  struct PollFixture {
+    int legacy = 0, calls = 0, full = 0, delta = 0;
+    int64_t revision = 1;
+    QString title = "Snapshot title", author = "Snapshot author";
+    bool valid = true;
+  } poll;
+  auto *proc = obs_source_get_proc_handler(fixture);
+  proc_handler_add(proc, "void streaming_media_status(out string title, out string error, out int width, out int height)",
+    [](void *data,calldata_t *c) {
+      ++static_cast<PollFixture *>(data)->legacy;
+      calldata_set_string(c,"title","Legacy title");
+    }, &poll);
+
   dock.reset(createMediaDockWidget({}, {}));
   dock->show();
   auto *control = dock->findChild<QToolButton *>("media-play");
   check(control && control->isEnabled(), "play enabled for fixture");
+  check(poll.legacy>0&&dock->findChild<QLabel*>("media-title")->text()=="Legacy title",
+        "legacy status fallback when snapshot absent");
+
   control->click();
   check(control->toolTip() == "Play", "first click shows pending pause");
   control->click();
@@ -361,6 +379,62 @@ int main(int argc, char **argv) {
   // This headless fixture does not start OBS's video thread; real queued
   // callbacks are covered by the live smoke test.
 
+  dock.reset();
+  proc_handler_add(proc,
+      "void streaming_media_snapshot_v1(int seenRev, out int rev, out bool full, "
+      "out string url, out string queue, out string title, out string error, "
+      "out string info, out bool autoAdvance, out int repeatMode, out int width, "
+      "out int height, out string phase, out int sampleAgeMs, out int progressAgeMs, "
+      "out int recoveryAttempts, out int episodes, out int observedMs, "
+      "out int currentMs, out int queuedUs, out int overflowDrops)",
+      [](void *data,calldata_t *c) {
+        auto &f=*static_cast<PollFixture *>(data);
+        ++f.calls;
+        if(!f.valid){calldata_set_int(c,"rev",0);return;}
+        const bool full=calldata_int(c,"seenRev")!=f.revision;
+        calldata_set_int(c,"rev",f.revision);calldata_set_bool(c,"full",full);
+        if(full){
+          ++f.full;
+          calldata_set_string(c,"url","");calldata_set_string(c,"queue","[]");
+          calldata_set_string(c,"title",qPrintable(f.title));
+          calldata_set_string(c,"error","");
+          auto json=QJsonDocument(QJsonObject{{"author",f.author}}).toJson(QJsonDocument::Compact);
+          calldata_set_string(c,"info",json.constData());
+          calldata_set_int(c,"repeatMode",2);
+        }else ++f.delta;
+        calldata_set_string(c,"phase","clock_stalled");
+        calldata_set_int(c,"sampleAgeMs",25);
+        calldata_set_int(c,"progressAgeMs",6000);
+        calldata_set_int(c,"episodes",1);
+        calldata_set_int(c,"observedMs",300);
+        calldata_set_int(c,"currentMs",-1);
+        calldata_set_int(c,"queuedUs",4000);
+      }, &poll);
+  const auto legacyCount=poll.legacy;
+  dock.reset(createMediaDockWidget({}, {}));
+  dock->show();
+  auto waitTick=[] {
+    QEventLoop loop;QTimer::singleShot(350,&loop,&QEventLoop::quit);loop.exec();
+  };
+  waitTick();waitTick();
+  auto *name=dock->findChild<QLabel*>("media-title");
+  auto *author=dock->findChild<QLabel*>("media-author");
+  auto *status=dock->findChild<QLabel*>("media-status");
+  check(poll.full>=1&&poll.delta>=1&&poll.legacy==legacyCount,
+        "stable snapshot polling bypasses legacy status");
+  check(name->text()=="Snapshot title"&&author->text()=="Snapshot author"&&
+        status->text().contains("VOD clock stalled")&&status->toolTip().contains("Queued audio: 4.0 ms")&&
+        dock->findChild<QComboBox*>("media-queue-repeat")->currentIndex()==2,
+        "full and delta receipt preserve static labels and live health");
+  ++poll.revision;poll.title="Changed title";poll.author="Changed author";
+  waitTick();
+  check(name->text()==poll.title&&author->text()==poll.author,"changed revision refreshes metadata");
+  poll.valid=false;waitTick();
+  check(name->text()=="Legacy title"&&poll.legacy>legacyCount,"invalid receipt falls back");
+  poll.valid=true;waitTick();
+  check(name->text()==poll.title,"snapshot restored with forced full receipt");
+  fprintf(stderr,"DOCK_SNAPSHOT_PASS calls=%d full=%d delta=%d legacy=%d\n",
+      poll.calls,poll.full,poll.delta,poll.legacy-legacyCount);
   dock.reset();
   obs_source_release(fixture);
   obs_wait_for_destroy_queue();

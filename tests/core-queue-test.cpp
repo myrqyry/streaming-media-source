@@ -30,6 +30,25 @@ static QJsonObject snapshot(obs_source_t *s) {
   auto value=QJsonDocument::fromJson(QByteArray(calldata_string(&c,"json"))).object();
   calldata_free(&c);return value;
 }
+struct DockReceipt {
+  qint64 rev;
+  bool full;
+  QString url,queue,info,error,phase;
+  qint64 repeat,age,episodes,queued;
+  bool autoplay;
+};
+static DockReceipt dockSnapshot(obs_source_t *s,qint64 seen=0) {
+  calldata_t c;calldata_init(&c);
+  calldata_set_int(&c,"seenRev",seen);
+  check(proc_handler_call(obs_source_get_proc_handler(s),"streaming_media_snapshot_v1",&c),"unified snapshot proc");
+  DockReceipt r{calldata_int(&c,"rev"),calldata_bool(&c,"full"),
+    QString::fromUtf8(calldata_string(&c,"url")),QString::fromUtf8(calldata_string(&c,"queue")),
+    QString::fromUtf8(calldata_string(&c,"info")),QString::fromUtf8(calldata_string(&c,"error")),
+    QString::fromUtf8(calldata_string(&c,"phase")),calldata_int(&c,"repeatMode"),
+    calldata_int(&c,"sampleAgeMs"),calldata_int(&c,"episodes"),calldata_int(&c,"queuedUs"),
+    calldata_bool(&c,"autoAdvance")};
+  calldata_free(&c);return r;
+}
 static bool load(const char *path,const char *data) {
   obs_module_t *m=nullptr;
   return obs_open_module(&m,path,data)==MODULE_SUCCESS&&obs_init_module(m);
@@ -72,6 +91,12 @@ exit 1
   check(s,"source");
   obs_source_inc_showing(s);
   const auto initial=snapshot(s);
+  auto dockInitial=dockSnapshot(s);
+  check(dockInitial.rev>0&&dockInitial.full&&dockInitial.queue=="[]"&&dockInitial.url.isEmpty(),"initial full dock receipt");
+  auto unchanged=dockSnapshot(s,dockInitial.rev);
+  check(unchanged.rev==dockInitial.rev&&!unchanged.full&&unchanged.queue.isEmpty()&&unchanged.info.isEmpty()&&!unchanged.phase.isEmpty(),"unchanged receipt has only live fields");
+  check(dockSnapshot(s,0).full,"forced full refresh");
+
   const QString first="https://www.youtube.com/watch?v=aqz-KE-bpKQ";
   const QString second="https://www.youtube.com/watch?v=jNQXAC9IVRw";
   obs_data_set_string(settings,"queue",qPrintable(QJsonDocument(QJsonArray{first}).toJson(QJsonDocument::Compact)));
@@ -80,6 +105,10 @@ exit 1
   QJsonObject changed;
   check(waitFor([&]{changed=snapshot(s);auto q=changed.value("queue").toObject();return q.value("items").toArray()==QJsonArray{first}&&q.value("autoAdvance").toBool();}),"external settings reflected");
   check(changed.value("revision").toString().toULongLong()==initial.value("revision").toString().toULongLong()+1,"revision advances once");
+  DockReceipt dockChanged{};
+  check(waitFor([&]{dockChanged=dockSnapshot(s,dockInitial.rev);return dockChanged.full&&dockChanged.autoplay&&QJsonDocument::fromJson(dockChanged.queue.toUtf8()).array()==QJsonArray{first};}),"applied settings advance unified revision");
+  check(dockChanged.rev>dockInitial.rev&&!dockSnapshot(s,dockChanged.rev).full,"stable settings skip static payload");
+
   calldata_t c;calldata_init(&c);
   auto expected=QJsonDocument(changed.value("queue").toObject()).toJson(QJsonDocument::Compact);
   calldata_set_string(&c,"op","append");calldata_set_string(&c,"url",qPrintable(second));
@@ -106,6 +135,8 @@ exit 1
   check(waitFor([&]{rejected=snapshot(s);return rejected.value("queue").toObject().value("current").toString()=="unsupported";}),"external URL setting reflected");
   check(rejected.value("queue").toObject().value("items").toArray()==QJsonArray{first,second},"URL update preserves queue");
   check(rejected.value("revision").toString().toULongLong()==final.value("revision").toString().toULongLong()+1,"URL revision");
+  check(waitFor([&]{auto receipt=dockSnapshot(s,0);return receipt.url=="unsupported"&&!receipt.error.isEmpty()&&receipt.phase=="error";}),"error and current selection visible");
+
   obs_data_set_string(patch,"url","");
   obs_source_update(s,patch);
   obs_data_release(patch);

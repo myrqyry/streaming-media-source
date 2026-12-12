@@ -684,6 +684,14 @@ class MediaDock : public QWidget {
   media::ThumbWorker thumbnails{media::decodeThumbJob};
   bool playlistDecodePending = false;
   QString thumbId, sourceId, queueJson;
+  struct StaticReceipt {
+    int64_t revision = 0;
+    QString current, name, error;
+    QJsonObject info;
+    int64_t width = 0, height = 0;
+    bool autoplay = false;
+    int repeatMode = 0;
+  } receipt;
   QStringList queueUrls;
   QCache<QString, CachedPlaylistItem> playlistCache{128};
   QPointer<QNetworkReply> playlistReply;
@@ -1287,6 +1295,7 @@ class MediaDock : public QWidget {
       if (importProcess)
         cancelImport("Import cancelled · source changed");
       sourceId = id;
+      receipt = {};
       queueJson.clear();
       queueUrls.clear();
       queue->clear();
@@ -1301,6 +1310,7 @@ class MediaDock : public QWidget {
     load->setEnabled(present && !importProcess && importReceipt.isEmpty());
     append->setEnabled(present && !importProcess && importReceipt.isEmpty());
     if (!present) {
+      receipt = {};
       title->setText("Add a media source");
       mediaAuthor->clear();
       mediaAuthor->hide();
@@ -1310,37 +1320,67 @@ class MediaDock : public QWidget {
       duration = 0;
       state = OBS_MEDIA_STATE_NONE;
     } else {
-      auto d = obs_source_get_settings(s.get());
-      auto current = QString::fromUtf8(obs_data_get_string(d, "url"));
-      setQueue(QString::fromUtf8(obs_data_get_string(d, "queue")));
-      {
-        QSignalBlocker b(autoplay);
-        autoplay->setChecked(obs_data_get_bool(d, "auto_advance"));
+      calldata_t snapshotCall;
+      calldata_init(&snapshotCall);
+      const auto seen = refreshCount % 16 == 0 ? 0 : receipt.revision;
+      calldata_set_int(&snapshotCall, "seenRev", seen);
+      auto *proc = obs_source_get_proc_handler(s.get());
+      const bool called = proc_handler_call(proc, "streaming_media_snapshot_v1", &snapshotCall);
+      const auto rev = calldata_int(&snapshotCall, "rev");
+      const bool full = calldata_bool(&snapshotCall, "full");
+      const bool unified = called && rev > 0 &&
+          (full || (seen > 0 && rev == seen));
+      if (unified) {
+        if (full) {
+          receipt.current = QString::fromUtf8(calldata_string(&snapshotCall, "url"));
+          receipt.name = QString::fromUtf8(calldata_string(&snapshotCall, "title"));
+          receipt.error = QString::fromUtf8(calldata_string(&snapshotCall, "error"));
+          receipt.width = calldata_int(&snapshotCall, "width");
+          receipt.height = calldata_int(&snapshotCall, "height");
+          const auto raw = calldata_string(&snapshotCall, "info");
+          receipt.info = raw ? QJsonDocument::fromJson(QByteArray(raw)).object()
+                             : QJsonObject{};
+          setQueue(QString::fromUtf8(calldata_string(&snapshotCall, "queue")));
+          receipt.autoplay = calldata_bool(&snapshotCall, "autoAdvance");
+          receipt.repeatMode = static_cast<int>(repeatMode(calldata_int(&snapshotCall, "repeatMode")));
+          receipt.revision = rev;
+        }
+      } else {
+        // Older modules and test fixtures retain the original polling path.
+        receipt.revision = 0;
+        auto d = obs_source_get_settings(s.get());
+        receipt.current = QString::fromUtf8(obs_data_get_string(d, "url"));
+        setQueue(QString::fromUtf8(obs_data_get_string(d, "queue")));
+        receipt.autoplay = obs_data_get_bool(d, "auto_advance");
+        receipt.repeatMode = static_cast<int>(repeatMode(obs_data_get_int(d, "repeat_mode")));
+        obs_data_release(d);
+        calldata_t call;
+        calldata_init(&call);
+        proc_handler_call(proc, "streaming_media_status", &call);
+        receipt.name = QString::fromUtf8(calldata_string(&call, "title"));
+        receipt.error = QString::fromUtf8(calldata_string(&call, "error"));
+        receipt.width = calldata_int(&call, "width");
+        receipt.height = calldata_int(&call, "height");
+        calldata_free(&call);
+        calldata_init(&call);
+        proc_handler_call(proc, "streaming_media_info", &call);
+        const auto raw = calldata_string(&call, "json");
+        receipt.info = raw ? QJsonDocument::fromJson(QByteArray(raw)).object()
+                           : QJsonObject{};
+        calldata_free(&call);
       }
       {
-        QSignalBlocker b(repeat);
-        repeat->setCurrentIndex(static_cast<int>(repeatMode(obs_data_get_int(d, "repeat_mode"))));
+        QSignalBlocker autoBlock(autoplay), repeatBlock(repeat);
+        autoplay->setChecked(receipt.autoplay);
+        repeat->setCurrentIndex(receipt.repeatMode);
       }
-      obs_data_release(d);
-      calldata_t call;
-      calldata_init(&call);
-      proc_handler_call(obs_source_get_proc_handler(s.get()),
-                        "streaming_media_status", &call);
-      auto name = QString::fromUtf8(calldata_string(&call, "title"));
-      auto error = QString::fromUtf8(calldata_string(&call, "error"));
-      auto w = calldata_int(&call, "width"), h = calldata_int(&call, "height");
-      calldata_free(&call);
-      title->setText(!name.isEmpty()     ? name
-                     : current.isEmpty() ? "No video loaded"
-                                         : mediaLabel(current));
-      calldata_t infoCall;
-      calldata_init(&infoCall);
-      proc_handler_call(obs_source_get_proc_handler(s.get()),
-                        "streaming_media_info", &infoCall);
-      auto raw = calldata_string(&infoCall, "json");
-      auto info = raw ? QJsonDocument::fromJson(QByteArray(raw)).object()
-                      : QJsonObject{};
-      calldata_free(&infoCall);
+      const auto &current = receipt.current;
+      const auto &name = receipt.name;
+      const auto &error = receipt.error;
+      const auto &info = receipt.info;
+      const auto w = receipt.width, h = receipt.height;
+      title->setText(!name.isEmpty() ? name
+                     : current.isEmpty() ? "No video loaded" : mediaLabel(current));
       auto key = cacheKey(current);
       if (!key.isEmpty() && !info.value("title").toString().isEmpty()) {
         auto cached = playlistCache.object(key);
@@ -1394,20 +1434,21 @@ class MediaDock : public QWidget {
         text += QString(" · %1 × %2").arg(w).arg(h);
       QString statusTip = error.isEmpty() ? text : error;
       calldata_t healthCall;
+      auto *health = unified ? &snapshotCall : &healthCall;
       calldata_init(&healthCall);
-      if (proc_handler_call(obs_source_get_proc_handler(s.get()),
+      if (unified || proc_handler_call(proc,
                             "streaming_media_audio_health_v1", &healthCall)) {
         statusTip += QString("\nQueued audio: %1 ms / 250 ms"
                              "\nOverflow packets dropped (source lifetime): %2")
-                         .arg(calldata_int(&healthCall, "queuedUs") / 1000.0, 0,
+                         .arg(calldata_int(health, "queuedUs") / 1000.0, 0,
                               'f', 1)
-                         .arg(calldata_int(&healthCall, "overflowDrops"));
+                         .arg(calldata_int(health, "overflowDrops"));
       }
       calldata_free(&healthCall);
       calldata_init(&healthCall);
-      if (proc_handler_call(obs_source_get_proc_handler(s.get()),
+      if (unified || proc_handler_call(proc,
                             "streaming_media_playback_health_v1", &healthCall)) {
-        auto phase = QString::fromUtf8(calldata_string(&healthCall, "phase"));
+        auto phase = QString::fromUtf8(calldata_string(health, "phase"));
         if (error.isEmpty() && phase == "clock_stalled")
           text += " · VOD clock stalled";
         else if (error.isEmpty() && phase == "startup_stalled")
@@ -1415,24 +1456,24 @@ class MediaDock : public QWidget {
         else if (error.isEmpty() && phase == "recovering")
           text += " · Recovering";
         phase.replace('_', ' ');
-        const auto age = calldata_int(&healthCall, "sampleAgeMs");
-        const auto progressAge = calldata_int(&healthCall, "progressAgeMs");
+        const auto age = calldata_int(health, "sampleAgeMs");
+        const auto progressAge = calldata_int(health, "progressAgeMs");
         statusTip += QString("\nPlayback health: %1").arg(phase);
         if (age >= 0)
           statusTip += QString(" · sampled %1 ms ago").arg(age);
         if (progressAge >= 0)
           statusTip += QString("\nVOD clock last advanced %1 ms ago").arg(progressAge);
-        const auto retries = calldata_int(&healthCall, "recoveryAttempts");
+        const auto retries = calldata_int(health, "recoveryAttempts");
         if (retries)
           statusTip += QString("\nRecovery attempts: %1 / 2").arg(retries);
       }
       calldata_free(&healthCall);
       calldata_init(&healthCall);
-      if (proc_handler_call(obs_source_get_proc_handler(s.get()),
+      if (unified || proc_handler_call(proc,
                             "streaming_media_buffering_health_v1", &healthCall)) {
-        const auto episodes = calldata_int(&healthCall, "episodes");
-        const auto observed = calldata_int(&healthCall, "observedMs");
-        const auto current = calldata_int(&healthCall, "currentMs");
+        const auto episodes = calldata_int(health, "episodes");
+        const auto observed = calldata_int(health, "observedMs");
+        const auto current = calldata_int(health, "currentMs");
         if (episodes >= 0 && observed >= 0) {
           statusTip += QString("\nObserved decoder buffering: %1 episode(s), %2 s (since load or seek)")
                            .arg(episodes).arg(observed / 1000.0, 0, 'f', 1);
@@ -1444,6 +1485,7 @@ class MediaDock : public QWidget {
         }
       }
       calldata_free(&healthCall);
+      calldata_free(&snapshotCall);
       status->setText(error.isEmpty() ? text : error);
       status->setToolTip(statusTip);
       auto twitch = canonicalProviderUrl(current);

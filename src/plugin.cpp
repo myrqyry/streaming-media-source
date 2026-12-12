@@ -200,6 +200,24 @@ struct Source {
 
   std::thread worker;
   QString title, error, mediaInfo;
+  // Applied settings and static status are copied under the same mutex.
+  // Compare on read instead of relying on every writer to bump a counter.
+  struct DockStatic {
+    QString url, queue, title, error, info;
+    bool autoplay = false;
+    int repeat = 0;
+    uint32_t width = 0, height = 0;
+    bool operator==(const DockStatic &o) const {
+      return url == o.url && queue == o.queue && title == o.title &&
+             error == o.error && info == o.info && autoplay == o.autoplay &&
+             repeat == o.repeat && width == o.width && height == o.height;
+    }
+  };
+  QString dockUrl, dockQueue;
+  bool dockAutoplay = false;
+  int dockRepeat = 0;
+  DockStatic lastDockStatic;
+  int64_t dockRevision = 0;
   std::deque<QueueCommand> commands;
   QHash<QString, QString> requestResults;
   QStringList requestOrder;
@@ -1033,6 +1051,58 @@ struct Source {
     calldata_set_int(call, "sampleAgeMs", snapshot.ageMs);
     calldata_set_int(call, "progressAgeMs", snapshot.progressAgeMs);
     calldata_set_int(call, "recoveryAttempts", snapshot.attempts);
+  }
+  static void snapshotProc(void *data, calldata_t *call) {
+    auto s = static_cast<Source *>(data);
+    static std::atomic<int64_t> nextRevision{0};
+    DockStatic fields;
+    int64_t revision;
+    uint64_t gen, serial;
+    {
+      std::lock_guard<std::mutex> lock(s->mutex);
+      gen = s->epoch.load();
+      serial = s->healthSeekSerial.load();
+      fields = {s->dockUrl, s->dockQueue, s->title, s->error, s->mediaInfo,
+                s->dockAutoplay, s->dockRepeat, s->videoWidth.load(),
+                s->videoHeight.load()};
+      if (!s->dockRevision || !(fields == s->lastDockStatic)) {
+        s->lastDockStatic = fields;
+        s->dockRevision = ++nextRevision;
+      }
+      revision = s->dockRevision;
+    }
+    auto health = s->playbackHealth.read(nowMs(), gen, serial);
+    const auto audio = s->audioHandoff ? s->audioHandoff->health()
+                                      : AudioHandoff::Health{};
+    if (gen != s->epoch.load() || serial != s->healthSeekSerial.load()) {
+      // A concurrent transport transition invalidated the sample. The
+      // reader may use legacy polling for this tick, never cache this data.
+      calldata_set_int(call, "rev", 0);
+      return;
+    }
+    const bool full = calldata_int(call, "seenRev") != revision;
+    calldata_set_int(call, "rev", revision);
+    calldata_set_bool(call, "full", full);
+    if (full) {
+      calldata_set_string(call, "url", qPrintable(fields.url));
+      calldata_set_string(call, "queue", qPrintable(fields.queue));
+      calldata_set_string(call, "title", qPrintable(fields.title));
+      calldata_set_string(call, "error", qPrintable(fields.error));
+      calldata_set_string(call, "info", qPrintable(fields.info));
+      calldata_set_bool(call, "autoAdvance", fields.autoplay);
+      calldata_set_int(call, "repeatMode", fields.repeat);
+      calldata_set_int(call, "width", fields.width);
+      calldata_set_int(call, "height", fields.height);
+    }
+    calldata_set_string(call, "phase", playbackPhaseName(health.phase));
+    calldata_set_int(call, "sampleAgeMs", health.ageMs);
+    calldata_set_int(call, "progressAgeMs", health.progressAgeMs);
+    calldata_set_int(call, "recoveryAttempts", health.attempts);
+    calldata_set_int(call, "episodes", health.bufferingEpisodes);
+    calldata_set_int(call, "observedMs", health.bufferingObservedMs);
+    calldata_set_int(call, "currentMs", health.currentBufferingMs);
+    calldata_set_int(call, "queuedUs", audio.queuedUs);
+    calldata_set_int(call, "overflowDrops", audio.overflowDrops);
   }
   static void bufferingHealthProc(void *data, calldata_t *call) {
     auto s = static_cast<Source *>(data);
@@ -1901,6 +1971,10 @@ struct Source {
       changed = r.url != current.url || r.height != current.height ||
                 r.hw != current.hw || r.speed != current.speed ||
                 r.buffer != current.buffer;
+      dockUrl = QString::fromUtf8(obs_data_get_string(d, "url"));
+      dockQueue = QString::fromUtf8(obs_data_get_string(d, "queue"));
+      dockAutoplay = obs_data_get_bool(d, "auto_advance");
+      dockRepeat = static_cast<int>(repeatMode(obs_data_get_int(d, "repeat_mode")));
       current = r;
       current.resumeMs = 0;
       current.startupPaused = false;
@@ -2064,6 +2138,14 @@ void *create(obs_data_t *settings, obs_source_t *parent) {
     QString::fromUtf8(obs_data_get_string(settings,"url")),
     obs_data_get_bool(settings,"auto_advance")));
 #endif
+  proc_handler_add(proc,
+      "void streaming_media_snapshot_v1(int seenRev, out int rev, out bool full, "
+      "out string url, out string queue, out string title, out string error, "
+      "out string info, out bool autoAdvance, out int repeatMode, out int width, "
+      "out int height, out string phase, out int sampleAgeMs, out int progressAgeMs, "
+      "out int recoveryAttempts, out int episodes, out int observedMs, "
+      "out int currentMs, out int queuedUs, out int overflowDrops)",
+      Source::snapshotProc, s);
   proc_handler_add(proc,
                    "void streaming_media_status(out string title, out string "
                    "error, out int width, out int height)",
