@@ -71,3 +71,12 @@ iterations, 3 warmups). These are not full pipeline or sustained
 streaming throughput measurements. The companion is CPU-based and
 opt-in. Hardware decoding, HDR, other platforms, subjective quality
 and actual hosted builds remain unqualified.
+
+The same lossless decoded-plane test also passes at 1920x1080:
+
+    SM_CHROMA_WIDTH=1920 SM_CHROMA_HEIGHT=1080 bash tools/chroma-decoder/verify-local.sh LOCAL_COMPANION_SO
+
+The 480p public VOD integration passed; a separate 1080p public VOD
+attempt produced no audio or video and no reconstructed frames.
+Its raw log was not retained, so the cause is unlocalized. The local
+1080p test qualifies decoded-plane correctness, not online playback.

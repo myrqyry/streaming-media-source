@@ -9,7 +9,11 @@
 #include <thread>
 #include <vector>
 
-constexpr unsigned W=128,H=96;
+#ifndef SM_CHROMA_WIDTH
+#define SM_CHROMA_WIDTH 128
+#define SM_CHROMA_HEIGHT 96
+#endif
+constexpr unsigned W=SM_CHROMA_WIDTH,H=SM_CHROMA_HEIGHT;
 static bool load(const char*module,const char*data){
     obs_module_t*m=nullptr;
     return obs_open_module(&m,module,data)==MODULE_SUCCESS&&obs_init_module(m);

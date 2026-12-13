@@ -1237,3 +1237,11 @@ Ryzen7700 interpolation-only 2.257ms 480p / 5.265ms 720p /
 10.851ms 1080p. CPU stage opt-in; no exact CfL, learned recovery,
 hardware decode, HDR, sustained throughput, hosted SDK or
 cross-platform qualification. No live profile changes or installation.
+
+1080p follow-up: final companion passed native lossless H264
+1920x1080 decoded-plane format, metadata, luma, edge, flat and receipt
+checks (and repeated 128x96). Public 1080p VOD attempt failed with
+no video/audio or decoded reconstruction count; cause unlocalized,
+raw log removed by fixture cleanup. Do not report real online 1080p
+qualification. Preserved final local companion and generated source
+outside repo on Windows storage; no install/push.
