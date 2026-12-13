@@ -623,23 +623,50 @@ int main(int argc, char **argv) {
       const bool active=calldata_bool(&c,"active");calldata_free(&c);
       return ok?int(active):-1;
     };
+    const auto hsModule=qEnvironmentVariable("SMOKE_SEEK_HYPERSHADER_MODULE");
+    const bool withFilter=!hsModule.isEmpty();
+    obs_source_t *restoration=nullptr;
+    bool filterReady=!withFilter,filterActive=!withFilter,filterClear=!withFilter;
+    auto filterHint=[&](){
+      if(!restoration)return -1;
+      calldata_t c;calldata_init(&c);
+      const bool ok=proc_handler_call(obs_source_get_proc_handler(restoration),"hypershader_restoration_seek_v1",&c);
+      const int hint=ok&&calldata_bool(&c,"available")?int(calldata_bool(&c,"active")):-1;
+      calldata_free(&c);return hint;
+    };
+    if(withFilter&&playing&&load(qPrintable(hsModule),qPrintable(qEnvironmentVariable("SMOKE_SEEK_HYPERSHADER_DATA")))){
+      auto *cfg=obs_data_create();
+      obs_data_set_string(cfg,"shader_file","shaders/root/stream-restoration/filter.adaptive_restoration.effect");
+      obs_data_set_int(cfg,"preset",-1);obs_data_set_int(cfg,"preset_schema",2);
+      obs_data_set_int(cfg,"param_quality",0);obs_data_set_double(cfg,"param_suspend_on_seek",1);
+      restoration=obs_source_create_private("hypershader_filter","Seek restoration probe",cfg);
+      obs_data_release(cfg);
+      if(restoration){
+        obs_source_filter_add(s,restoration);
+        filterReady=until(6,[&]{return filterHint()==0;});
+      }
+    }
     bool idle=activity()==0,admitted=false,settled=false,cleared=false;
     const auto duration=obs_source_media_get_duration(s);
     if(playing&&duration>15000){
       const auto target=std::min<int64_t>(duration-5000,obs_source_media_get_time(s)+10000);
       obs_source_media_set_time(s,target);
       admitted=until(2,[&]{return activity()==1;});
+      if(withFilter&&filterReady)filterActive=until(2,[&]{return filterHint()==1;});
       settled=until(18,[&]{return std::abs(obs_source_media_get_time(s)-target)<2500&&activity()==0;});
+      if(withFilter&&filterActive)filterClear=until(3,[&]{return filterHint()==0;});
       obs_source_media_stop(s);pump();cleared=until(2,[&]{return activity()==0&&obs_source_media_get_state(s)==OBS_MEDIA_STATE_STOPPED;});
     }
     fprintf(stderr,"SEEK_ACTIVITY playing=%d idle=%d admitted=%d settled=%d stop=%d\n",playing,idle,admitted,settled,cleared);
+    if(withFilter)fprintf(stderr,"SEEK_INTEROP ready=%d active=%d cleared=%d\n",filterReady,filterActive,filterClear);
+    if(restoration){obs_source_filter_remove(s,restoration);obs_source_release(restoration);}
     queryDone=true;dimensions.join();
     obs_source_media_stop(s);pump();
     obs_remove_raw_video_callback(videoCb,nullptr);obs_remove_raw_audio_callback(0,mixedCb,nullptr);
     obs_source_remove_audio_capture_callback(s,audioCb,nullptr);
     obs_set_output_source(0,nullptr);obs_sceneitem_remove(item);obs_scene_release(scene);
     obs_source_release(s);obs_wait_for_destroy_queue();pump();obs_shutdown();
-    return playing&&idle&&admitted&&settled&&cleared?0:1;
+    return playing&&idle&&admitted&&settled&&cleared&&filterReady&&filterActive&&filterClear?0:1;
   }
   // A small provider-independent receipt checks real playback and the
   // selected rendition metadata without unrelated queue/thumbnail fixtures.

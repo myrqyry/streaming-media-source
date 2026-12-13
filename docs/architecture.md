@@ -349,3 +349,10 @@ source always reports false. Consumers should poll outside rendering,
 bind to the exact parent source and expire cached hints.
 `SMOKE_SEEK_ACTIVITY_ONLY=1` exercises the live VOD receipt, admitted
 seek, decoder clock settling and stop in the isolated native harness.
+
+For actual cross-plugin qualification, additionally set
+`SMOKE_SEEK_HYPERSHADER_MODULE` and `SMOKE_SEEK_HYPERSHADER_DATA` to the
+absolute rebuilt module and matching data paths. The harness attaches
+Adaptive Restoration to the actual video source, observes the
+filter's cached receipt become available, active, then inactive,
+and removes the filter before teardown.

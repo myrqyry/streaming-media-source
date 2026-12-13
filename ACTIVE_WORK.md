@@ -1208,3 +1208,10 @@ VOD at 854x480, 25 nonblack, 41 source/44 mixed audio observations;
 idle/admitted/clock settled/stop all passed, exit 0. No actual indexed
 VOD seek or paused seek qualification; no decoder completion guarantee.
 Private raw provider logs and Windows scratch removed. No install/push.
+
+Cross-plugin follow-up: actual rebuilt HyperShader and Streaming Media
+in the same isolated OBS VOD test; 854x480, 25 nonblack, 41 source and
+43 mixed audio observations; SEEK_ACTIVITY all 1, SEEK_INTEROP
+ready/active/cleared all 1, exit 0. Initial run module data path expanded
+under isolated HOME, corrected to absolute checkout data. Optional
+smoke env adds actual filter attach, receipt verification and removal.
