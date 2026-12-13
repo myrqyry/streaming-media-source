@@ -1433,6 +1433,24 @@ class MediaDock : public QWidget {
       if (w && h)
         text += QString(" · %1 × %2").arg(w).arg(h);
       QString statusTip = error.isEmpty() ? text : error;
+      const auto rendition = info.value("rendition").toObject();
+      QStringList selected;
+      const auto codec = rendition.value("videoCodec").toString();
+      if (!codec.isEmpty()) {
+        selected << codec;
+        if (w && h && error.isEmpty())
+          text += " · " + codec;
+      }
+      const auto rw = rendition.value("width").toInt();
+      const auto rh = rendition.value("height").toInt();
+      if (rw > 0 && rh > 0)
+        selected << QString("%1 × %2").arg(rw).arg(rh);
+      const auto fps = rendition.value("fps").toDouble();
+      if (fps > 0) selected << QString::number(fps, 'g', 6) + " fps";
+      const auto audioCodec = rendition.value("audioCodec").toString();
+      if (!audioCodec.isEmpty()) selected << audioCodec;
+      if (!selected.isEmpty())
+        statusTip += "\nSelected rendition (extractor metadata): " + selected.join(" · ");
       calldata_t healthCall;
       auto *health = unified ? &snapshotCall : &healthCall;
       calldata_init(&healthCall);

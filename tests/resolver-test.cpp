@@ -3,6 +3,7 @@
 #include "resolver.hpp"
 #include <QCoreApplication>
 #include <QDebug>
+#include <QJsonDocument>
 #include <cstdlib>
 static void check(bool good, const char *message) {
   if (!good) {
@@ -308,6 +309,19 @@ int main(int argc, char **argv) {
              MediaProvider::Twitch)
              .error.isEmpty(),
         "quality cap and audio-only deferred");
+  QByteArray enhanced = R"({"extractor_key":"TwitchStream","is_live":true,"formats":[{"url":"https://use22.playlist.ttvnw.net/av1?token=secret","protocol":"m3u8_native","vcodec":"av01.0.08M.08","acodec":"mp4a.40.2","width":2560,"height":1440,"fps":59.94,"tbr":9000},{"url":"https://use22.playlist.ttvnw.net/hevc","protocol":"m3u8_native","vcodec":"hev1.1.6.L120","acodec":"aac","width":2560,"height":1440,"fps":60,"tbr":10000},{"url":"https://use22.playlist.ttvnw.net/avc","protocol":"m3u8_native","vcodec":"avc1.640028","acodec":"mp4a","width":1920,"height":1080,"fps":60}]})";
+  auto modern = selectMedia(enhanced,1440,[](const QString &,bool){return true;},MediaProvider::Twitch);
+  auto rendition = modern.info.value("rendition").toObject();
+  check(modern.error.isEmpty() && rendition.value("videoCodec")=="HEVC" &&
+        rendition.value("height")==1440 && rendition.value("fps")==60 &&
+        rendition.value("audioCodec")=="AAC", "selected enhanced HEVC metadata");
+  auto enhancedFallback = selectMedia(enhanced,1440,[](const QString &url,bool){return url.endsWith("/avc");},MediaProvider::Twitch);
+  check(enhancedFallback.error.isEmpty() && enhancedFallback.info.value("rendition").toObject().value("videoCodec")=="H.264" &&
+        enhancedFallback.info.value("rendition").toObject().value("height")==1080,"selected enhancedFallback metadata");
+  auto av1 = selectMedia(enhanced,1440,[](const QString &url,bool){return url.contains("/av1?");},MediaProvider::Twitch);
+  check(av1.error.isEmpty() && av1.info.value("rendition").toObject().value("videoCodec")=="AV1" &&
+        av1.info.value("rendition").toObject().value("fps").toDouble()==59.94 &&
+        !QJsonDocument(av1.info).toJson().contains("secret"),"AV1 metadata without signed URL");
   QByteArray clip =
       R"({"extractor_key":"TwitchClips","formats":[{"url":"https://clips-media-assets2.twitch.tv/clip.mp4","protocol":"https","vcodec":"avc1","acodec":"mp4a","height":720}]})";
   check(selectMedia(

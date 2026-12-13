@@ -1,3 +1,17 @@
+# 2026-12-12 — Selected rendition diagnostics (Twitcho review)
+
+Existing native yt-dlp resolver already accepts combined HEVC/AV1 Twitch
+HLS and 1440p cap; retained OBS decoder ownership and provider bounds.
+Added allowlisted codec labels, bounded dimensions and fractional FPS
+from the actual selected format (adaptive video/audio separately),
+exposed via existing media info and dock status/tooltip. Unknown fields
+omitted; no raw URLs or codec strings. RED missing metadata, GREEN
+enhanced HEVC, AV1, H.264 fallback and signed-URL exclusion fixture.
+Full build and configured CTest 18/18 including native core queue.
+No real enhanced Twitch stream or hardware decoder qualification;
+no new Streamlink negotiation, install or push. Existing untracked
+cache preserved.
+
 # Latest integration checkpoint — frontend-independent Streaming Media Core (2026-12-07)
 
 - Optional CMake target `obs-streaming-media-core`, same native playback source code, resolver, audio handoff and recovery. No OBS frontend API, dock, WebSocket registration, async image source or managed runtime updates. Default OBS plugin target/install unchanged. Core ABI 1 exports canonical source URL validation and requires matching libobs module version. Host-provided or owned QCoreApplication.

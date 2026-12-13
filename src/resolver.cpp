@@ -630,6 +630,45 @@ QList<TikTokDownloadCandidate> tiktokDownloadCandidates(const QByteArray &json,
   }
   return result;
 }
+// Metadata describes the resolved rendition, not the actual hardware
+// decoder. Never forward arbitrary codec strings or signed media URLs.
+static QJsonObject renditionInfo(const QJsonObject &video,
+                                 const QJsonObject &audio) {
+  auto codec = [](QString raw, bool isVideo) -> QString {
+    auto base = raw.toLower().section('.', 0, 0);
+    if (isVideo) {
+      if (base == "avc1" || base == "avc3" || base == "h264") return "H.264";
+      if (base == "hev1" || base == "hvc1" || base == "hevc" || base == "h265") return "HEVC";
+      if (base == "av01" || base == "av1") return "AV1";
+      if (base == "vp09" || base == "vp9") return "VP9";
+      if (base == "vp08" || base == "vp8") return "VP8";
+    } else {
+      if (base == "mp4a" || base == "aac") return "AAC";
+      if (base == "opus") return "Opus";
+      if (base == "vorbis") return "Vorbis";
+      if (base == "mp3") return "MP3";
+      if (base == "flac") return "FLAC";
+      if (base == "ac-3" || base == "ac3") return "AC-3";
+      if (base == "ec-3" || base == "eac3") return "E-AC-3";
+    }
+    return {};
+  };
+  QJsonObject out;
+  const auto v = codec(video.value("vcodec").toString(), true);
+  const auto a = codec(audio.value("acodec").toString(), false);
+  if (!v.isEmpty()) out.insert("videoCodec", v);
+  if (!a.isEmpty()) out.insert("audioCodec", a);
+  auto number = [&](const QJsonObject &src, const char *from, const char *to,
+                    double cap, bool integer) {
+    double n = src.value(from).toDouble(-1);
+    if (std::isfinite(n) && n > 0 && n <= cap && (!integer || std::floor(n) == n))
+      out.insert(to, n);
+  };
+  number(video, "width", "width", 7680, true);
+  number(video, "height", "height", 4320, true);
+  number(video, "fps", "fps", 240, false);
+  return out;
+}
 Media parseMedia(const QByteArray &bytes, MediaProvider provider) {
   Media m;
   QJsonParseError e;
@@ -703,6 +742,7 @@ Media parseMedia(const QByteArray &bytes, MediaProvider provider) {
                         100000000);
     m.videoUrl = vu;
     m.audioUrl = au;
+    m.info.insert("rendition", renditionInfo(v, a));
     m.manifest = QString("#EXTM3U\n#EXT-X-VERSION:4\n#EXT-X-MEDIA:TYPE=AUDIO,"
                          "GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,"
                          "AUTOSELECT=YES,URI=\"%1\"\n#EXT-X-STREAM-INF:"
@@ -725,6 +765,7 @@ Media parseMedia(const QByteArray &bytes, MediaProvider provider) {
     return m;
   }
   m.direct = u;
+  m.info.insert("rendition", renditionInfo(f, f));
   m.hlsDirect = hls(f);
   return m;
 }
@@ -919,6 +960,7 @@ Media selectAudioMedia(const QByteArray &bytes,
       result.directDemuxer = directDemuxer(formats[i]);
     result.direct = url;
     result.info = normalizedMediaInfo(root, provider);
+    result.info.insert("rendition", renditionInfo({}, formats[i]));
     result.title = result.info.value("title").toString();
     result.error.clear();
     return result;
