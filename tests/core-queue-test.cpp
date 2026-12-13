@@ -91,6 +91,15 @@ exit 1
   check(s,"source");
   obs_source_inc_showing(s);
   const auto initial=snapshot(s);
+  auto seekActivity=[&]{
+    calldata_t c;calldata_init(&c);
+    check(proc_handler_call(obs_source_get_proc_handler(s),"streaming_media_seek_activity_v1",&c),"seek activity proc");
+    bool active=calldata_bool(&c,"active");calldata_free(&c);return active;
+  };
+  check(!seekActivity(),"idle source has no seek activity");
+  obs_source_media_set_time(s,12000);
+  check(!seekActivity(),"rejected idle seek remains inactive");
+
   auto dockInitial=dockSnapshot(s);
   check(dockInitial.rev>0&&dockInitial.full&&dockInitial.queue=="[]"&&dockInitial.url.isEmpty(),"initial full dock receipt");
   auto unchanged=dockSnapshot(s,dockInitial.rev);

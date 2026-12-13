@@ -33,6 +33,15 @@ int main() {
   plan.reset();
   check(!plan.take(20000) && plan.attempts() == 0,
         "manual stop or new source cancels recovery");
+  SeekActivity seek;
+  check(!seek.active(100,1), "no seek request");
+  seek.request(100,1);
+  check(seek.active(100,1)&&seek.active(849,1)&&!seek.active(850,1), "bounded direct seek grace");
+  seek.request(700,1);
+  check(seek.active(1449,1)&&!seek.active(1450,1), "repeated seek extends grace");
+  check(!seek.active(701,2)&&!seek.active(699,1), "generation and backward clock reject");
+  seek.clear();
+  check(!seek.active(701,1), "cancel clears seek hint");
   PlaybackHealth health;
   using Phase = PlaybackPhase;
   check(health.read(0, 1, 0).phase == Phase::Unknown, "no sample is unknown");

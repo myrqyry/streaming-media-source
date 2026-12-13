@@ -114,3 +114,24 @@ public:
     return snapshot;
   }
 };
+
+// Bounded presentation hint for an admitted direct seek, not a decoder
+// completion signal. Epoch changes invalidate it without touching playback.
+class SeekActivity {
+  mutable std::mutex mutex;
+  uint64_t generation=0;
+  int64_t requestedAt=-1;
+public:
+  void request(int64_t now,uint64_t gen) {
+    std::lock_guard<std::mutex> lock(mutex);
+    generation=gen;requestedAt=now;
+  }
+  void clear() {
+    std::lock_guard<std::mutex> lock(mutex);
+    requestedAt=-1;
+  }
+  bool active(int64_t now,uint64_t gen) const {
+    std::lock_guard<std::mutex> lock(mutex);
+    return requestedAt>=0&&gen==generation&&now>=requestedAt&&now-requestedAt<750;
+  }
+};

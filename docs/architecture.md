@@ -335,3 +335,17 @@ requested cap, and prints only bounded rendition metadata. Use an isolated
 HOME and module configuration and the already prepared runtime data.
 The receipt describes the extractor-selected codec and FPS, not hardware
 acceleration or measured frame cadence.
+
+### Seek activity for optional presentation filters
+
+The video source exposes the read-only
+`streaming_media_seek_activity_v1(out bool active)` proc. It reports an
+admitted direct seek for 750 ms, extended by another admitted seek, or
+a pending/indexed segment seek while its reopening gate is active.
+A stop or source epoch change invalidates the preceding request.
+This is an advisory presentation hint, not evidence that a decoder
+has completed seeking, and is not a transport control. The audio-only
+source always reports false. Consumers should poll outside rendering,
+bind to the exact parent source and expire cached hints.
+`SMOKE_SEEK_ACTIVITY_ONLY=1` exercises the live VOD receipt, admitted
+seek, decoder clock settling and stop in the isolated native harness.

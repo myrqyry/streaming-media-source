@@ -234,6 +234,7 @@ struct Source {
   int consecutiveSkips = 0;
   static constexpr int maxConsecutiveSkips = 3;
   PlaybackHealth playbackHealth;
+  SeekActivity seekActivity;
   std::atomic<uint64_t> healthSeekSerial{0};
   bool retryStartupRestore = false;
   VodClock vodClock;
@@ -355,6 +356,7 @@ struct Source {
       retryStartupRestore = false;
     }
     auto gen = ++epoch;
+    seekActivity.clear();
     if (audioHandoff)
       audioHandoff->reset(gen);
     decoderEnded = false;
@@ -1082,6 +1084,19 @@ struct Source {
                                         : AudioHandoff::Health{};
     calldata_set_int(call, "queuedUs", health.queuedUs);
     calldata_set_int(call, "overflowDrops", health.overflowDrops);
+  }
+  static void seekActivityProc(void *data, calldata_t *call) {
+    auto *s=static_cast<Source *>(data);
+    const auto gen=s->epoch.load();
+    bool pending=false;
+    {
+      std::lock_guard<std::mutex> lock(s->mutex);
+      pending=s->pendingSegmentSeek&&s->pendingSegmentSeek->first==gen;
+    }
+    const bool active=!s->audioOnly&&
+      ((s->accept&&(pending||s->seekActivity.active(nowMs(),gen)))||
+       (s->segmentSeeking&&s->resumeGate));
+    calldata_set_bool(call,"active",active&&gen==s->epoch.load());
   }
   static void playbackHealthProc(void *data, calldata_t *call) {
     auto s = static_cast<Source *>(data);
@@ -2257,6 +2272,8 @@ void *create(obs_data_t *settings, obs_source_t *parent) {
                    "void streaming_media_audio_health_v1(out int queuedUs, "
                    "out int overflowDrops)",
                    Source::audioHealthProc, s);
+  proc_handler_add(proc,"void streaming_media_seek_activity_v1(out bool active)",
+                   Source::seekActivityProc,s);
   proc_handler_add(proc,
                    "void streaming_media_playback_health_v1(out string phase, "
                    "out int sampleAgeMs, out int progressAgeMs, "
@@ -2361,6 +2378,7 @@ void seek(void *p, int64_t ms) {
       return;
     }
     ++s->healthSeekSerial;
+    s->seekActivity.request(Source::nowMs(),s->epoch.load());
     s->progress.seek(ms);
     obs_source_media_set_time(s->child,
                               s->finiteHlsClock ? s->vodClock.target(ms) : ms);

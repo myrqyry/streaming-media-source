@@ -1193,3 +1193,18 @@ Installed exact hosted Linux x86_64 OBS32.2.0 module from run48935652892 commit0
 
 ## Selected rendition native playback qualification
 Isolated rebuilt-module smoke with installed bundled yt-dlp 2026.11.23/Deno, public Twitch LofiGirl, requested maximum 1440: actual 1920x1080 video, 16 nonblack frames, 27 source/26 mixed audio observations, selected H.264/AAC 1080p reported 24 FPS, dimensions/cap matched, exit 0. Optional rendition-only smoke checks real decoded dimensions and audio plus expected codec when supplied. System yt-dlp 2026.10.26 source already requests AV1/H.265/H.264 and frame-rate metadata from Twitch; no second resolver dependency added. Actual enhanced HEVC/AV1/1440 stream and hardware decoding not qualified. Temporary private profile/raw log removed; bounded receipt retained at /tmp/twitcho-live-receipt.log. No install or push.
+
+## 2026-12-13 — Seek activity presentation receipt
+
+Read-only streaming_media_seek_activity_v1 active boolean. Admitted
+direct seek 750ms hint, repeated requests renew; generation/reset and
+clock backwards invalidate. Indexed seek pending/reopening gate also
+reported; audio-only false. Existing playback ownership unchanged.
+RED missing SeekActivity; GREEN recovery tests and native core rejected
+idle seek. Full build and CTest 18/18. First real VOD test read too
+early because libobs queues media_set_time; corrected to wait for
+admission. Rebuilt native plugin played public Big Buck Bunny YouTube
+VOD at 854x480, 25 nonblack, 41 source/44 mixed audio observations;
+idle/admitted/clock settled/stop all passed, exit 0. No actual indexed
+VOD seek or paused seek qualification; no decoder completion guarantee.
+Private raw provider logs and Windows scratch removed. No install/push.

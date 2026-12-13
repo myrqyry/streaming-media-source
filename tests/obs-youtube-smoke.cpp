@@ -616,6 +616,31 @@ int main(int argc, char **argv) {
           audio.load(), mixed.load(), obs_source_media_get_state(s),
           (long long)obs_source_media_get_time(s),
           (long long)obs_source_media_get_duration(s));
+  if (qEnvironmentVariableIntValue("SMOKE_SEEK_ACTIVITY_ONLY")) {
+    auto activity=[&](){
+      calldata_t c;calldata_init(&c);
+      const bool ok=proc_handler_call(obs_source_get_proc_handler(s),"streaming_media_seek_activity_v1",&c);
+      const bool active=calldata_bool(&c,"active");calldata_free(&c);
+      return ok?int(active):-1;
+    };
+    bool idle=activity()==0,admitted=false,settled=false,cleared=false;
+    const auto duration=obs_source_media_get_duration(s);
+    if(playing&&duration>15000){
+      const auto target=std::min<int64_t>(duration-5000,obs_source_media_get_time(s)+10000);
+      obs_source_media_set_time(s,target);
+      admitted=until(2,[&]{return activity()==1;});
+      settled=until(18,[&]{return std::abs(obs_source_media_get_time(s)-target)<2500&&activity()==0;});
+      obs_source_media_stop(s);pump();cleared=until(2,[&]{return activity()==0&&obs_source_media_get_state(s)==OBS_MEDIA_STATE_STOPPED;});
+    }
+    fprintf(stderr,"SEEK_ACTIVITY playing=%d idle=%d admitted=%d settled=%d stop=%d\n",playing,idle,admitted,settled,cleared);
+    queryDone=true;dimensions.join();
+    obs_source_media_stop(s);pump();
+    obs_remove_raw_video_callback(videoCb,nullptr);obs_remove_raw_audio_callback(0,mixedCb,nullptr);
+    obs_source_remove_audio_capture_callback(s,audioCb,nullptr);
+    obs_set_output_source(0,nullptr);obs_sceneitem_remove(item);obs_scene_release(scene);
+    obs_source_release(s);obs_wait_for_destroy_queue();pump();obs_shutdown();
+    return playing&&idle&&admitted&&settled&&cleared?0:1;
+  }
   // A small provider-independent receipt checks real playback and the
   // selected rendition metadata without unrelated queue/thumbnail fixtures.
   if (qEnvironmentVariableIntValue("SMOKE_RENDITION_ONLY")) {
