@@ -91,6 +91,20 @@ exit 1
   check(s,"source");
   obs_source_inc_showing(s);
   const auto initial=snapshot(s);
+  auto chromaStatus=[&](obs_source_t *source,bool requested){
+    calldata_t c;calldata_init(&c);
+    check(proc_handler_call(obs_source_get_proc_handler(source),"streaming_media_chroma_v1",&c),"chroma status proc");
+    check(calldata_bool(&c,"requested")==requested&&!calldata_bool(&c,"selected")&&calldata_int(&c,"frames")==0,"stock decoder fallback");
+    calldata_free(&c);
+  };
+  chromaStatus(s,false);
+  auto *chromaSettings=obs_data_create();obs_data_set_bool(chromaSettings,"decoder_chroma",true);
+  auto *chroma=obs_source_create_private("streaming_media_youtube","Missing chroma companion",chromaSettings);
+  auto *audioChroma=obs_source_create_private("streaming_media_audio","Audio chroma exclusion",chromaSettings);
+  check(chroma&&audioChroma,"fallback sources");
+  chromaStatus(chroma,true);chromaStatus(audioChroma,false);
+  obs_source_release(chroma);obs_source_release(audioChroma);obs_data_release(chromaSettings);
+
   auto seekActivity=[&]{
     calldata_t c;calldata_init(&c);
     check(proc_handler_call(obs_source_get_proc_handler(s),"streaming_media_seek_activity_v1",&c),"seek activity proc");

@@ -223,8 +223,11 @@ int main(int argc, char **argv) {
               << " audio=" << addedAudio << std::endl;
     return empty && addedVideo && addedAudio ? 0 : 1;
   }
+  const auto chromaModule=qEnvironmentVariable("SMOKE_CHROMA_MODULE");
+  if(!chromaModule.isEmpty()&&!load(qPrintable(chromaModule),qPrintable(tmp.path())))return 2;
   auto d = obs_data_create();
   obs_data_set_string(d, "url", argv[2]);
+  obs_data_set_bool(d,"decoder_chroma",!chromaModule.isEmpty());
   const auto maxHeight = qEnvironmentVariableIntValue("SMOKE_MAX_HEIGHT");
   if (maxHeight >= 144 && maxHeight <= 2160)
     obs_data_set_int(d, "height", maxHeight);
@@ -616,6 +619,24 @@ int main(int argc, char **argv) {
           audio.load(), mixed.load(), obs_source_media_get_state(s),
           (long long)obs_source_media_get_time(s),
           (long long)obs_source_media_get_duration(s));
+  if(!chromaModule.isEmpty()){
+    auto count=[&](){
+      calldata_t c;calldata_init(&c);
+      const bool ok=proc_handler_call(obs_source_get_proc_handler(s),"streaming_media_chroma_v1",&c);
+      const bool selected=ok&&calldata_bool(&c,"requested")&&calldata_bool(&c,"available")&&calldata_bool(&c,"selected");
+      const auto frames=calldata_int(&c,"frames");calldata_free(&c);return selected?frames:-1;
+    };
+    const auto before=count();
+    const bool reconstructed=playing&&before>0&&until(3,[&]{return count()>before;});
+    fprintf(stderr,"CHROMA_PLAY selected=%d frames=%lld advancing=%d\n",before>=0,(long long)before,reconstructed);
+    queryDone=true;dimensions.join();
+    obs_source_media_stop(s);pump();
+    obs_remove_raw_video_callback(videoCb,nullptr);obs_remove_raw_audio_callback(0,mixedCb,nullptr);
+    obs_source_remove_audio_capture_callback(s,audioCb,nullptr);
+    obs_set_output_source(0,nullptr);obs_sceneitem_remove(item);obs_scene_release(scene);
+    obs_source_release(s);obs_wait_for_destroy_queue();pump();obs_shutdown();
+    return reconstructed?0:1;
+  }
   if (qEnvironmentVariableIntValue("SMOKE_SEEK_ACTIVITY_ONLY")) {
     auto activity=[&](){
       calldata_t c;calldata_init(&c);

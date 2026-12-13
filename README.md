@@ -156,3 +156,9 @@ Core ABI 2 adds local-only queue control. The `streaming_media_queue_status_v1` 
 ### Selected rendition diagnostics
 
 The dock reports the selected extractor rendition codec, dimensions and frame rate when known, alongside the actual decoded dimensions. HEVC and AV1 are recognized, including fallback to H.264 when higher renditions cannot be reached. These fields describe resolver metadata, not measured frame rate or confirmed hardware decoding. No signed media URLs are included.
+
+### Experimental decoder chroma reconstruction
+
+An optional, separately built local Linux decoder companion reconstructs
+supported 8-bit SDR 4:2:0 chroma before RGB conversion. The stock decoder
+remains the default. See [local preparation and qualification](docs/chroma-decoder.md).

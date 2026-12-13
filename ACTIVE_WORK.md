@@ -1215,3 +1215,25 @@ in the same isolated OBS VOD test; 854x480, 25 nonblack, 41 source and
 ready/active/cleared all 1, exit 0. Initial run module data path expanded
 under isolated HOME, corrected to absolute checkout data. Optional
 smoke env adds actual filter attach, receipt verification and removal.
+
+## 2026-12-13 — Decoder-level chroma reconstruction
+
+Original luma-guided normalized bilinear chroma interpolation; no
+mpv CfL code copied. Explicit left/center siting, I420/NV12, even
+progressive 8-bit SDR <=1920x1080. Independent local companion
+generated from pinned OBS Git objects 523ddeec9c88e721130ee573f1a37b25e19f239e
+without touching upstream checkout; own source type, stock default,
+opt-in source recreation/collection reload, status receipt, audio-only
+excluded, missing companion stock fallback. Actual decoded-frame
+callback before OBS copy, bounded reusable scratch, no libobs cache
+mutation; original Y/metadata/timestamp unchanged, I444 chroma output.
+RED missing helper and missing native proc. GREEN pure constant,
+bilinear, correlated edge, NV12 parity, bounds; full CTest 19/19 twice.
+Native synthetic lossless H264 stock I420 vs companion I444: all six
+format/metadata/luma/edge/flat/receipt checks passed on final build.
+Actual YouTube VOD 854x480, 25 nonblack, 40 source/43 mixed audio
+observations, CHROMA_PLAY selected=1 frames=30 advancing=1, exit0.
+Ryzen7700 interpolation-only 2.257ms 480p / 5.265ms 720p /
+10.851ms 1080p. CPU stage opt-in; no exact CfL, learned recovery,
+hardware decode, HDR, sustained throughput, hosted SDK or
+cross-platform qualification. No live profile changes or installation.

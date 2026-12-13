@@ -101,6 +101,8 @@ static MediaRuntime runtime() {
 struct Source {
   obs_source_t *parent = nullptr, *child = nullptr;
   const bool audioOnly;
+  bool chromaSelected=false; // immutable after source creation
+  std::atomic<bool> chromaRequested{false};
   std::atomic<uint64_t> audioSeen{0};
   OwnedMediaTemp temp;
   std::shared_ptr<OwnedMediaTemp> activeCache;
@@ -1085,6 +1087,20 @@ struct Source {
     calldata_set_int(call, "queuedUs", health.queuedUs);
     calldata_set_int(call, "overflowDrops", health.overflowDrops);
   }
+  static void chromaStatusProc(void *data, calldata_t *call) {
+    auto *s=static_cast<Source *>(data);
+    calldata_set_bool(call,"requested",s->chromaRequested.load());
+    calldata_set_bool(call,"available",!s->audioOnly&&obs_source_get_display_name("streaming_media_chroma_decoder"));
+    calldata_set_bool(call,"selected",s->chromaSelected);
+    long long frames=0;
+    if(s->chromaSelected&&s->child){
+      calldata_t hint;calldata_init(&hint);
+      if(proc_handler_call(obs_source_get_proc_handler(s->child),"sm_chroma_decoder_v1",&hint))
+        frames=calldata_int(&hint,"frames");
+      calldata_free(&hint);
+    }
+    calldata_set_int(call,"frames",frames);
+  }
   static void seekActivityProc(void *data, calldata_t *call) {
     auto *s=static_cast<Source *>(data);
     const auto gen=s->epoch.load();
@@ -2031,6 +2047,7 @@ struct Source {
                                        : "HLS playlist");
   }
   void update(obs_data_t *d, bool initial = false) {
+    chromaRequested=!audioOnly&&obs_data_get_bool(d,"decoder_chroma");
     Request r;
     r.url = QString::fromUtf8(obs_data_get_string(d, "url")).trimmed();
     r.height = int(obs_data_get_int(d, "height"));
@@ -2140,6 +2157,7 @@ const char *audioName(void *) { return "Streaming Audio"; }
 void defaults(obs_data_t *s) {
   obs_data_set_default_int(s, "height", 1080);
   obs_data_set_default_bool(s, "hw", true);
+  obs_data_set_default_bool(s,"decoder_chroma",false);
   obs_data_set_default_int(s, "speed", 100);
   obs_data_set_default_int(s, "buffer", 8);
   obs_data_set_default_bool(s, "restart", false);
@@ -2154,7 +2172,7 @@ void defaults(obs_data_t *s) {
   obs_data_set_default_bool(s, "remote_requests", false);
   obs_data_set_default_bool(s, "remote_controls", false);
 }
-obs_properties_t *properties(void *) {
+obs_properties_t *properties(void *data) {
   auto p = obs_properties_create();
   obs_properties_set_flags(p, OBS_PROPERTIES_DEFER_UPDATE);
   obs_properties_add_text(p, "url", "Media URL", OBS_TEXT_DEFAULT);
@@ -2165,6 +2183,16 @@ obs_properties_t *properties(void *) {
     obs_property_list_add_int(q, qPrintable(title), h);
   }
   obs_properties_add_bool(p, "hw", "Hardware decoding");
+  auto *chroma=obs_properties_add_bool(p,"decoder_chroma","Experimental decoder chroma reconstruction (reload source)");
+  obs_property_set_long_description(chroma,
+    "Requires separately built local chroma decoder companion. Applies on source creation or collection reload, not during current playback. "
+    "Supported 8-bit SDR 4:2:0 frames are reconstructed before RGB conversion; unsupported frames pass unchanged. Hardware decoding preference is retained.");
+  auto *self=static_cast<Source*>(data);
+  obs_properties_add_text(p,"decoder_chroma_status",
+      self&&self->chromaSelected?"Chroma decoder selected; only supported frames are reconstructed.":
+      obs_source_get_display_name("streaming_media_chroma_decoder")?"Stock decoder selected; reload source after changing this option.":
+      "Local chroma decoder companion unavailable; stock decoder is used.",OBS_TEXT_INFO);
+
   auto speed =
       obs_properties_add_int_slider(p, "speed", "Playback speed", 50, 200, 5);
   obs_property_int_set_suffix(speed, "%");
@@ -2208,6 +2236,8 @@ obs_properties_t *audioProperties(void *data) {
   auto p = properties(data);
   obs_properties_remove_by_name(p, "height");
   obs_properties_remove_by_name(p, "hw");
+  obs_properties_remove_by_name(p,"decoder_chroma");
+  obs_properties_remove_by_name(p,"decoder_chroma_status");
   return p;
 }
 void *create(obs_data_t *settings, obs_source_t *parent) {
@@ -2216,8 +2246,20 @@ void *create(obs_data_t *settings, obs_source_t *parent) {
   obs_data_set_bool(d, "is_local_file", false);
   obs_data_set_bool(d, "restart_on_activate", false);
   obs_data_set_bool(d, "log_changes", false);
-  s->child =
-      obs_source_create_private("ffmpeg_source", "Streaming Media playback", d);
+  const bool wantsChroma=!s->audioOnly&&obs_data_get_bool(settings,"decoder_chroma");
+  if(wantsChroma&&obs_source_get_display_name("streaming_media_chroma_decoder")){
+    s->child=obs_source_create_private("streaming_media_chroma_decoder","Streaming Media playback",d);
+    if(s->child){
+      calldata_t receipt;calldata_init(&receipt);
+      s->chromaSelected=proc_handler_call(obs_source_get_proc_handler(s->child),"sm_chroma_decoder_v1",&receipt);
+      calldata_free(&receipt);
+      if(!s->chromaSelected){obs_source_release(s->child);s->child=nullptr;}
+    }
+  }
+  if(!s->child){
+    if(wantsChroma)blog(LOG_WARNING,"[streaming-media] Local chroma decoder unavailable; using stock decoder");
+    s->child=obs_source_create_private("ffmpeg_source","Streaming Media playback",d);
+  }
   obs_data_release(d);
   if (!s->child) {
     delete s;
@@ -2272,6 +2314,8 @@ void *create(obs_data_t *settings, obs_source_t *parent) {
                    "void streaming_media_audio_health_v1(out int queuedUs, "
                    "out int overflowDrops)",
                    Source::audioHealthProc, s);
+  proc_handler_add(proc,"void streaming_media_chroma_v1(out bool requested, out bool available, out bool selected, out int frames)",
+                   Source::chromaStatusProc,s);
   proc_handler_add(proc,"void streaming_media_seek_activity_v1(out bool active)",
                    Source::seekActivityProc,s);
   proc_handler_add(proc,
