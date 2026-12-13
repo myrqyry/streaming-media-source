@@ -322,3 +322,16 @@ verifies diagnosis without retry by default, one retry after enabling,
 fresh resolution and position/audio restoration, and pause/stop behavior.
 The injection library is test-only, not part of the production plugin.
 This is a clock-observation fault, not a decoder freeze or network outage.
+
+### Selected rendition live receipt
+
+Run the isolated native playback harness with `SMOKE_RENDITION_ONLY=1`
+for a provider-independent decoded-video/audio and rendition receipt rather
+than the provider-specific thumbnail and queue checks. Optionally set
+`SMOKE_MAX_HEIGHT=1440` (144–2160) and `SMOKE_EXPECT_CODEC=HEVC` to require a
+specific selected codec. This mode requires reported video codec and height,
+checks selected dimensions against the decoded source dimensions and the
+requested cap, and prints only bounded rendition metadata. Use an isolated
+HOME and module configuration and the already prepared runtime data.
+The receipt describes the extractor-selected codec and FPS, not hardware
+acceleration or measured frame cadence.

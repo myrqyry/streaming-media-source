@@ -225,6 +225,9 @@ int main(int argc, char **argv) {
   }
   auto d = obs_data_create();
   obs_data_set_string(d, "url", argv[2]);
+  const auto maxHeight = qEnvironmentVariableIntValue("SMOKE_MAX_HEIGHT");
+  if (maxHeight >= 144 && maxHeight <= 2160)
+    obs_data_set_int(d, "height", maxHeight);
   obs_data_set_bool(d, "hw", qEnvironmentVariableIntValue("SMOKE_HW") != 0);
   if (qEnvironmentVariableIntValue("SMOKE_NO_RECOVERY"))
     obs_data_set_bool(d, "auto_recover", false);
@@ -613,6 +616,40 @@ int main(int argc, char **argv) {
           audio.load(), mixed.load(), obs_source_media_get_state(s),
           (long long)obs_source_media_get_time(s),
           (long long)obs_source_media_get_duration(s));
+  // A small provider-independent receipt checks real playback and the
+  // selected rendition metadata without unrelated queue/thumbnail fixtures.
+  if (qEnvironmentVariableIntValue("SMOKE_RENDITION_ONLY")) {
+    calldata_t c;calldata_init(&c);
+    const bool read = proc_handler_call(obs_source_get_proc_handler(s),
+                                       "streaming_media_info", &c);
+    const auto info = QJsonDocument::fromJson(
+        QByteArray(calldata_string(&c, "json"))).object();
+    calldata_free(&c);
+    const auto rendition = info.value("rendition").toObject();
+    const auto codec = rendition.value("videoCodec").toString();
+    const auto aCodec = rendition.value("audioCodec").toString();
+    const auto selectedHeight = rendition.value("height").toInt();
+    const auto selectedWidth = rendition.value("width").toInt();
+    const bool dimensionsMatch = selectedHeight > 0 &&
+        selectedHeight == int(obs_source_get_height(s)) &&
+        (!selectedWidth || selectedWidth == int(obs_source_get_width(s)));
+    const bool cap = maxHeight <= 0 || selectedHeight <= maxHeight;
+    const auto expectedCodec = qEnvironmentVariable("SMOKE_EXPECT_CODEC");
+    const bool codecOk = !codec.isEmpty() &&
+        (expectedCodec.isEmpty() || codec == expectedCodec);
+    fprintf(stderr,"RENDITION_RECEIPT playing=%d metadata=%d codec=%s audio=%s height=%d fps=%.3f dimensions=%d cap=%d expected_codec=%d\n",
+            playing,read,qPrintable(codec),qPrintable(aCodec),selectedHeight,
+            rendition.value("fps").toDouble(),dimensionsMatch,cap,codecOk);
+    queryDone = true;
+    dimensions.join();
+    obs_source_media_stop(s);pump();
+    obs_remove_raw_video_callback(videoCb,nullptr);
+    obs_remove_raw_audio_callback(0,mixedCb,nullptr);
+    obs_source_remove_audio_capture_callback(s,audioCb,nullptr);
+    obs_set_output_source(0,nullptr);obs_sceneitem_remove(item);obs_scene_release(scene);
+    obs_source_release(s);obs_wait_for_destroy_queue();pump();obs_shutdown();
+    return playing&&read&&dimensionsMatch&&cap&&codecOk?0:1;
+  }
   const auto kickMode = qEnvironmentVariable("SMOKE_KICK");
   const bool liveMode =
       qEnvironmentVariableIntValue("SMOKE_TWITCH_LIVE") != 0 ||
