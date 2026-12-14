@@ -54,7 +54,7 @@ Up to 100 upcoming entries per source. Imports can be cancelled and respect exis
 
 ## Installation
 
-Download a matching test package from the [verified Actions run](https://github.com/myrqyry/streaming-media-source/actions/runs/45915438100), or build a local package with the matching OBS SDK. Module-only packages require the separate media runtime described below:
+Download a matching test package from the [verified Actions run](https://github.com/myrqyry/streaming-media-source/actions/runs/48935652892), or build a local package with the matching OBS SDK. Module-only packages require the separate media runtime described below:
 
 ```sh
 # Linux OBS 32 example; install development dependencies first.
@@ -81,7 +81,7 @@ The bundled Linux x86_64 runtime includes yt-dlp and Deno. Module-only builds ca
 | macOS Apple Silicon | Passed | Passed |
 | macOS Intel | Passed | Passed |
 
-**Build, test and packaging baseline:** All eight platform/SDK jobs passed at source checkpoint `0ec24f6` in the [verified Actions run](https://github.com/myrqyry/streaming-media-source/actions/runs/45915438100) (OBS 32.2.0 and 33.0.3; Linux x86_64, Windows x64, macOS Intel and Apple Silicon). The run produced eight downloadable test packages. Choose the package matching your installed OBS and architecture; CI artifacts are not tagged releases and may expire. The current checkpoint includes persistent resume and asynchronous playback-intent corrections. Earlier Linux native playback tests cover the listed providers; the shared workflow's module-only packages are now qualified.
+**Build, test and packaging baseline:** All eight platform/SDK jobs passed at source checkpoint `0431678` in the [verified Actions run](https://github.com/myrqyry/streaming-media-source/actions/runs/48935652892) (OBS 32.2.0 and 33.0.3; Linux x86_64, Windows x64, macOS Intel and Apple Silicon). The run passed 17 CTests per Linux job and 16 per Windows/macOS job and produced eight module-only test archives (see [artifact review](third-party/hosted-artifact-review.json)). Choose the package matching your installed OBS and architecture; CI artifacts are not tagged releases and may expire. Later commits add optional seek activity and local decoder-side chroma reconstruction; this hosted baseline does not qualify those later changes. Earlier Linux native playback tests cover the listed providers; the shared workflow's module-only packages are now qualified.
 
 **Runtime qualification:** native Linux OBS 32.2 is the exercised playback environment. OBS 33, Windows/macOS playback and Flatpak still need qualification. Build for the correct SDK and use its corresponding install layout. Do not install an OBS 33 module into OBS 32.
 
@@ -116,6 +116,7 @@ Redact signed media URLs, credentials, local paths and private scene information
 | [Media engine setup](docs/runtime-setup.md) | Official downloads and checksums |
 | [WebSocket API](docs/websocket.md) | Authenticated queue requests |
 | [Architecture and live verification](docs/architecture.md) | Native decoder, lock safety, smoke tests |
+| [Experimental chroma decoder](docs/chroma-decoder.md) | Opt-in local Linux 4:2:0 to I444 companion, build and qualification |
 | [CI](docs/ci.md) · [Release checklist](RELEASE_CHECKLIST.md) | Qualification and distribution gates |
 
 ## Scope and license

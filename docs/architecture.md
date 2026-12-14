@@ -356,3 +356,37 @@ absolute rebuilt module and matching data paths. The harness attaches
 Adaptive Restoration to the actual video source, observes the
 filter's cached receipt become available, active, then inactive,
 and removes the filter before teardown.
+
+## Source procedures & Core ABI reference
+
+The following 18 literal registrations in `src/plugin.cpp` are shared by the video and audio sources except for the two Core-only queue procedures. Input fields are unmarked; output fields use `out`. Probe optional procedures on the held source reference; a successful receipt or admission is not decoder completion. The full snapshot signature is intentionally shown, including every typed field.
+
+| Procedure signature | Purpose |
+| --- | --- |
+| `void mqr_source_actions_v1(out string json)` | Discover optional local source actions. |
+| `void mqr_source_action_v1(string id, out bool accepted)` | Request a local action; accepted is not playback completion. |
+| `void streaming_media_command(string op, string url, int row, int target)` | Local queue and transport command. |
+| `void streaming_media_queue_v1(string op, string url, int row, int target, string expected, out string requestId, out string status)` | Core-only snapshot-checked queue command; returns a receipt. |
+| `void streaming_media_queue_status_v1(out string json)` | Core-only queue snapshot JSON. |
+| `void streaming_media_snapshot_v1(int seenRev, out int rev, out bool full, out string url, out string queue, out string title, out string error, out string info, out bool autoAdvance, out int repeatMode, out int width, out int height, out string phase, out int sampleAgeMs, out int progressAgeMs, out int recoveryAttempts, out int episodes, out int observedMs, out int currentMs, out int queuedUs, out int overflowDrops)` | Revision-aware applied settings and live health; see snapshot semantics above. |
+| `void streaming_media_status(out string title, out string error, out int width, out int height)` | Legacy title, error and dimensions. |
+| `void streaming_media_audio_health_v1(out int queuedUs, out int overflowDrops)` | Queued audio time and lifetime overflow drops. |
+| `void streaming_media_chroma_v1(out bool requested, out bool available, out bool selected, out int frames)` | Optional decoder status and reconstructed frame count. |
+| `void streaming_media_seek_activity_v1(out bool active)` | Advisory admitted/pending seek hint; audio-only is false. |
+| `void streaming_media_playback_health_v1(out string phase, out int sampleAgeMs, out int progressAgeMs, out int recoveryAttempts)` | Playback phase, sample/progress age and recovery attempts. |
+| `void streaming_media_buffering_health_v1(out int episodes, out int observedMs, out int currentMs, out int sampleAgeMs)` | Sampled buffering episodes and time. |
+| `void streaming_media_preview(int seen, out int generation, out int width, out int height, out string pixels)` | Generation-aware still preview; RGBX data. |
+| `void streaming_media_info(out string json)` | Normalized metadata without raw rendition URLs. |
+| `void streaming_media_moderate_v1(string op, string expected, int row, int target, out string requestId, out string status)` | Permission-gated trusted moderation with expected-state receipt. |
+| `void streaming_media_submit(string url, out string requestId, out string status)` | Permission-gated remote URL admission. |
+| `void streaming_media_request_status(string requestId, out string status)` | Poll an asynchronous request receipt. |
+| `void streaming_media_import(string urls, bool play, out string requestId)` | Bounded collection import; receipt is not playback completion. |
+
+Core-only C exports (the host must check the ABI before using the URL validator):
+
+| Export | Contract |
+| --- | --- |
+| `int streaming_media_core_abi(void)` | Returns ABI version 2. |
+| `char* streaming_media_core_url(const char* url, bool audioOnly)` | Canonical public provider URL or null for invalid input; release the returned allocation with libobs `bfree`. |
+
+For the source definitions and handler implementations, use `src/plugin.cpp`. This reference is code-observed at `2db54e8`, not an additional ABI/runtime qualification.

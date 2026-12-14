@@ -176,9 +176,9 @@ unpacked by role.
 
 ## OBS 32 and 33 compatibility
 
-The shared pin file [obs-sdk-pins.json](../.github/scripts/obs-sdk-pins.json)
-records source SHA-256, obs-websocket submodule revision and header hash,
-and the dependency release for both versions.
+The [shared SDK pin file](https://github.com/myrqyry/obs-plugin-ci/blob/d03a43aa4a574b2ddd35f0e57e7946f7794780c9/scripts/obs-sdk-pins.json) at the caller's recorded engine revision and [hosted source pin receipt](../third-party/hosted-source-pins.json)
+record source digests, the obs-websocket revision/header and the dependency release.
+On a pin change, verify the live caller revision rather than reusing this historical receipt.
 
 | Version | Linux runner | Native dependency release | Windows / Linux layout |
 | --- | --- | --- | --- |
