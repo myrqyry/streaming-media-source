@@ -1,3 +1,24 @@
+# 2026-12-14 — Prevent false unsaved Properties warning
+
+Reproduced actual native OBS close confirmation on an untouched Streaming
+Media Properties dialog with the previous module and no Aftermarket
+dependency. The save callback wrote resume_bookmark into public settings,
+which OBS compares as JSON against its editor-open snapshot. Save to
+serialized private settings instead. Read legacy public bookmark at
+creation and remove it before editor snapshot; load private bookmark
+through OBS load callback after private settings are installed. A valid
+private bookmark supersedes initial resolution through existing generation
+cancellation. Retain actual user change confirmation and transport
+semantics. RED /tmp/sm-props-red.log, GREEN /tmp/sm-props-final3.log
+(11 native checks, including actual combo edit, paused-state persistence,
+legacy stopped migration, and queued Stop/save while editor is open).
+Configured CTest 19/19, both native and core module builds passed.
+The native probe uses an offline extractor failure fixture: actual
+network playback and decoder seek after private bookmark reload were
+not requalified. Existing untracked __pycache__ is unrelated and retained.
+Install verified module only; preserve bundled runtime and running OBS,
+no push.
+
 # 2026-12-12 — Selected rendition diagnostics (Twitcho review)
 
 Existing native yt-dlp resolver already accepts combined HEVC/AV1 Twitch

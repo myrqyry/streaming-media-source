@@ -450,7 +450,7 @@ int main(int argc, char **argv) {
   }
   if (!restartMode.isEmpty()) {
     const auto savedPosition = [&] {
-      auto *settings = obs_source_get_settings(s);
+      auto *settings = obs_source_get_private_settings(s);
       auto saved = decodeResume(
           QString::fromUtf8(obs_data_get_string(settings, "resume_bookmark")),
           QString::fromUtf8(obs_source_get_uuid(s)), currentUrl(s));

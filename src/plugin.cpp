@@ -152,7 +152,14 @@ struct Source {
                                !url.isEmpty() && url == bookmarkUrl
                            ? encodeResume(sourceIdentity(), url, bookmark)
                            : QString{};
-    obs_data_set_string(settings, "resume_bookmark", qPrintable(value));
+    // OBS Properties compares the entire public settings JSON against the
+    // snapshot taken when the dialog opened. Runtime transport state is
+    // not a user edit. OBS serializes private_settings alongside settings.
+    auto *privateSettings = obs_source_get_private_settings(parent);
+    if (privateSettings) {
+      obs_data_set_string(privateSettings, "resume_bookmark", qPrintable(value));
+      obs_data_release(privateSettings);
+    }
   }
   void markStopped() {
     std::lock_guard<std::mutex> lock(mutex);
@@ -2140,6 +2147,38 @@ struct Source {
     } else if (!r.recover && recovery.waiting())
       cancel();
   }
+  void restorePrivateBookmark(obs_data_t *settings) {
+    // libobs installs the serialized private_settings after create() and
+    // before the load callback. Supersede any initial resolve using the
+    // existing generation-cancelled startup path.
+    if (!obs_data_get_bool(settings, "resume_on_startup"))
+      return;
+    auto *privateSettings = obs_source_get_private_settings(parent);
+    if (!privateSettings)
+      return;
+    const auto raw = QString::fromUtf8(
+        obs_data_get_string(privateSettings, "resume_bookmark"));
+    obs_data_release(privateSettings);
+    Request request;
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      request = current;
+    }
+    const auto restored = decodeResume(raw, sourceIdentity(), request.url);
+    if (!restored)
+      return;
+    skipInitialActivation = true;
+    if (restored->mode == ResumeMode::Stopped) {
+      cancel();
+      desiredPaused = false;
+      markStopped();
+      return;
+    }
+    request.startupRestore = true;
+    request.resumeMs = restored->position;
+    request.startupPaused = restored->mode == ResumeMode::Paused;
+    queue(request);
+  }
   void reload() {
     skipInitialActivation = false;
     Request r;
@@ -2349,6 +2388,9 @@ void *create(obs_data_t *settings, obs_source_t *parent) {
                    Source::importProc, s);
   s->worker = std::thread([s] { s->run(); });
   s->update(settings, true);
+  // Legacy collections stored the bookmark in editable settings. Read it
+  // once on creation, then remove it before any Properties snapshot.
+  obs_data_unset_user_value(settings, "resume_bookmark");
   return s;
 }
 Source *self(void *p) { return static_cast<Source *>(p); }
@@ -2489,6 +2531,9 @@ bool obs_module_load(void) {
   i.update = update;
   i.save = [](void *p, obs_data_t *settings) {
     self(p)->saveBookmark(settings);
+  };
+  i.load = [](void *p, obs_data_t *settings) {
+    self(p)->restorePrivateBookmark(settings);
   };
   i.get_defaults = defaults;
   i.get_properties = properties;

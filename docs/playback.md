@@ -190,6 +190,14 @@ renaming a source does not change it, but copying settings to another
 source or changing the URL does not apply the old position. No resolved
 stream URLs, credentials, or additional downloaded media are saved.
 An older scene without a bookmark starts normally.
+The bookmark is stored in OBS's serialized private source settings, not
+the public source properties. Scene saves and transport progress do not
+mark the Properties dialog as edited. Legacy bookmarks in public
+settings are read on source creation and removed before the editor
+takes its settings snapshot; subsequent saves use private settings.
+The OBS load callback restores private bookmarks using the existing
+generation-cancelled playback path after libobs installs private settings.
+
 
 Restoration is approximate: provider seek accuracy, FFmpeg keyframes,
 and indexed HLS segment boundaries can move the actual position slightly.
