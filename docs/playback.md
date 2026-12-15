@@ -133,7 +133,7 @@ Choose the action that matches what you want to happen:
   restart, but imported duration metadata is session-only. Reimporting a
   playlist adds entries; it is not a metadata-refresh operation.
 
-The queue limit is shared across providers within each source. Video and audio sources maintain separate queues. Large playlists are
+The queue limit is shared across providers within each source: at most 100 entries and 100,000 serialized JSON characters. Append and import preserve existing items when either limit is reached. Video and audio sources maintain separate queues. Large playlists are
 truncated rather than paginated; importing the same playlist again may add
 duplicates.
 

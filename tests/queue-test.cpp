@@ -83,6 +83,15 @@ int main(int argc, char **argv) {
   for (int i = 0; i < 100; i++)
     full.append(a);
   check(full.appendRequest(c, {}, true) == "queue_full", "bounded queue");
+  // A queue must never serialize beyond the size its own loader accepts.
+  const QString longUrl=a+"?context="+QString(1900,'x');
+  MediaQueue large;
+  int accepted=0;
+  for(int i=0;i<100;++i)if(large.append(longUrl))++accepted;
+  check(accepted>0&&accepted<100,"serialized capacity enforced before append");
+  check(large.serialize().size()<=100000&&MediaQueue::fromJson(large.serialize()).items()==large.items(),"large queue round trips without loss");
+  const auto largeBefore=large.serialize();
+  check(!large.append(longUrl)&&large.serialize()==largeBefore,"rejected append preserves existing queue");
   MediaQueue twitch;
   auto clip = QString("https://clips.twitch.tv/ExampleClip-123");
   check(twitch.append("https://www.twitch.tv/LofiGirl"),

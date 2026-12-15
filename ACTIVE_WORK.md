@@ -1,3 +1,18 @@
+# 2026-12-14 — Bug hunt: queue persistence and playlist admission
+
+RED: queue-test accepted up to 100 long valid YouTube URLs although the
+serialized result exceeded fromJson's 100000-character limit; playlist
+Play import overran the same budget; actual loaded core module accepted
+an overfull dock-path append and saved an invalid queue. GREEN: all
+admission paths enforce the loader's existing size cap, rejecting without
+altering admitted entries; Play import admits against original queue before
+reordering newly admitted items; import validates URL length before
+selection. Remote append reports queue_full for capacity rejection.
+Focused queue/import tests and native core regression pass. Full build,
+configured CTest 19/19 and 11 native Properties regression checks pass.
+Logs /tmp/sm-hunt-{red,core-red,green,ctest,props}.log.
+Previously oversized stored queues are not repaired by this preventive fix.
+No live provider playback requalification, installation or push.
 # 2026-12-14 — Prevent false unsaved Properties warning
 
 Reproduced actual native OBS close confirmation on an untouched Streaming

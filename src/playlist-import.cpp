@@ -140,22 +140,19 @@ ImportResult applyPlaylistImport(MediaQueue &q, const QStringList &urls,
   ImportResult r;
   QStringList valid;
   for (const auto &u : urls)
-    if ((audioOnly ? validSourceMediaUrl(u, true) : !videoId(u).isEmpty()) &&
-        valid.size() < 101)
+    if (validSourceMediaUrl(u, audioOnly) &&
+        (audioOnly || !videoId(u).isEmpty()) && valid.size() < 101)
       valid.append(u);
   if (play && !valid.isEmpty())
     r.playUrl = valid.takeFirst();
   if (play) {
-    MediaQueue next;
-    int remaining = 100 - q.items().size();
+    // Admit against the existing queue, including its serialized-size
+    // budget, then move each new item ahead of the original tail.
     for (const auto &u : valid)
-      if (remaining > 0 && next.append(u)) {
+      if (q.append(u)) {
+        q.move(q.items().size() - 1, r.added);
         ++r.added;
-        --remaining;
       }
-    for (const auto &u : q.items())
-      next.append(u);
-    q = std::move(next);
   } else
     for (const auto &u : valid)
       if (q.append(u))

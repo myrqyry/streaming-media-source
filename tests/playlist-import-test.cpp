@@ -98,6 +98,20 @@ int main() {
             p.items() ==
                 QStringList({input[1], "https://youtu.be/aqz-KE-bpKQ"}),
         "play first, prepend remainder, preserve old queue");
+  // Prepending an import must reserve the existing queue's byte budget,
+  // rather than accepting new items and dropping old ones at the tail.
+  const QString largeUrl=input[0]+"?context="+QString(1900,'x');
+  MediaQueue nearLimit;
+  for(int i=0;i<51;++i)check(nearLimit.append(largeUrl),"near-limit seed");
+  const auto oldItems=nearLimit.items();
+  QStringList bigImport{input[1]};
+  for(int i=0;i<5;++i)bigImport.append(largeUrl);
+  result=applyPlaylistImport(nearLimit,bigImport,true);
+  check(result.playUrl==input[1]&&result.added==0&&nearLimit.items()==oldItems,"prepend import retains existing byte budget");
+  check(MediaQueue::fromJson(nearLimit.serialize()).items()==oldItems,"import queue remains reloadable");
+  const auto invalid=input[0]+"?context="+QString(2100,'x');
+  result=applyPlaylistImport(nearLimit,{invalid},true);
+  check(result.playUrl.isEmpty()&&nearLimit.items()==oldItems,"play import rejects oversized URL");
   MediaQueue full;
   for (int i = 0; i < 100; ++i)
     full.append(input[0]);

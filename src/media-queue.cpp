@@ -49,6 +49,13 @@ bool MediaQueue::append(const QString &url) {
     return false;
   auto twitch = canonicalProviderUrl(url.trimmed());
   urls.append(twitch.isEmpty() ? url.trimmed() : twitch);
+  // Match the persisted JSON limit on every producer, not only on load.
+  // Preserve original YouTube URL spelling and reject an overfull append
+  // without touching the already admitted entries.
+  if (serialize().size() > 100000) {
+    urls.removeLast();
+    return false;
+  }
   return true;
 }
 bool MediaQueue::move(int from, int to) {
@@ -132,7 +139,7 @@ QString MediaQueue::appendRequest(const QString &url, const QString &current,
       return "duplicate";
   if (urls.size() >= 100)
     return "queue_full";
-  return append(id) ? "queued" : "invalid_url";
+  return append(id) ? "queued" : "queue_full";
 }
 
 void VodProgress::observe(qint64 ms) {

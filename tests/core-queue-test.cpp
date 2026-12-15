@@ -298,6 +298,32 @@ exit 1
   check(q.value("current").toString()==slow&&q.value("items").toArray()==QJsonArray{first}&&
     obs_source_media_get_state(source)==OBS_MEDIA_STATE_STOPPED,"manual stop preserves queue");
   release(source);
+  // Exercise the same unchecked append path the native dock uses. A
+  // near-limit queue must survive the next video tick and serialization.
+  const QString longUrl=first+"&context="+QString(1900,'x');
+  QJsonArray nearLimit;
+  for(int i=0;i<51;++i)nearLimit.append(longUrl);
+  const auto seed=QJsonDocument(nearLimit).toJson(QJsonDocument::Compact);
+  check(seed.size()<100000,"capacity fixture fits");
+  auto *largeSettings=obs_data_create();
+  obs_data_set_string(largeSettings,"queue",seed.constData());
+  auto *large=obs_source_create_private("streaming_media_youtube","Capacity regression",largeSettings);
+  obs_data_release(largeSettings);
+  check(large,"capacity source");obs_source_inc_showing(large);
+  check(snapshot(large).value("queue").toObject().value("items").toArray()==nearLimit,"capacity fixture loaded");
+  calldata_t append;calldata_init(&append);
+  calldata_set_string(&append,"op","append");calldata_set_string(&append,"url",qPrintable(longUrl));
+  calldata_set_int(&append,"row",-1);calldata_set_int(&append,"target",-1);
+  check(proc_handler_call(obs_source_get_proc_handler(large),"streaming_media_command",&append),"capacity append command");
+  calldata_free(&append);
+  command(large,"repeat",2);
+  check(waitFor([&]{return mode(large)==2;}),"capacity append processed");
+  auto *largeSaved=obs_save_source(large);
+  auto *largeData=obs_data_get_obj(largeSaved,"settings");
+  check(largeData&&QJsonDocument::fromJson(QByteArray(obs_data_get_string(largeData,"queue"))).array()==nearLimit,"overfull append preserves serialized queue");
+  obs_data_release(largeData);obs_data_release(largeSaved);
+  check(snapshot(large).value("queue").toObject().value("items").toArray()==nearLimit,"overfull append preserves native snapshot");
+  release(large);
   // No provider resolution or playback is required for this control test.
   obs_source_dec_showing(s);obs_source_release(s);obs_data_release(settings);
   obs_shutdown();std::puts("CORE_QUEUE_PASS");return 0;
