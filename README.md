@@ -48,7 +48,7 @@ Mix supported services **in the same source's queue**. A video queue can contain
 - **Play** starts an individual item, or starts the first accepted collection entry and prepends the rest ahead of the existing queue.
 - Import public YouTube playlists, SoundCloud sets and Bandcamp albums using the same URL field. Collection support depends on the selected source.
 - Upcoming entries persist in the scene collection; artwork and metadata are cached for the session. Stop preserves the queue.
-- Automatic advancement follows natural endings, not errors. Live channels need manual advancement. A failed resolution surfaces Retry rather than silently discarding an entry.
+- Automatic advancement follows natural endings. Live channels need manual advancement. Failed resolution surfaces Retry unless the optional bounded private/removed-item skipping policy applies.
 
 Up to 100 upcoming entries and 100,000 serialized queue JSON characters per source. Imports can be cancelled and preserve existing entries when either capacity limit is reached. Shuffle reorders upcoming entries once; Repeat One replays the current completed item, and Repeat Queue rotates completed items with Auto advance enabled. See the [playback and queue guide](docs/playback.md).
 
@@ -82,6 +82,8 @@ The bundled Linux x86_64 runtime includes yt-dlp and Deno. Module-only builds ca
 | macOS Intel | Passed | Passed |
 
 **Build, test and packaging baseline:** All eight platform/SDK jobs passed at source checkpoint `0431678` in the [verified Actions run](https://github.com/myrqyry/streaming-media-source/actions/runs/48935652892) (OBS 32.2.0 and 33.0.3; Linux x86_64, Windows x64, macOS Intel and Apple Silicon). The run passed 17 CTests per Linux job and 16 per Windows/macOS job and produced eight module-only test archives (see [artifact review](third-party/hosted-artifact-review.json)). Choose the package matching your installed OBS and architecture; CI artifacts are not tagged releases and may expire. The hosted baseline at `0431678` does not cover optional seek activity, local decoder-side chroma reconstruction, private resume-bookmark persistence or the serialized queue-capacity fix. Native Linux playback tests cover the listed providers; module-only package qualification applies to the cited revision.
+
+**Local regression checkpoint:** Linux Release with Core enabled: 19/19 CTests and 11/11 isolated native Properties checks at `606847e`. See [test scope](docs/ci.md#local-regression-checkpoint--2026-12-15).
 
 **Runtime qualification:** native Linux OBS 32.2 is the exercised playback environment. OBS 33, Windows/macOS playback and Flatpak still need qualification. Build for the correct SDK and use its corresponding install layout. Do not install an OBS 33 module into OBS 32.
 

@@ -14,11 +14,11 @@ Newer stable versions can be obtained from the official release pages.
 | Platform | yt-dlp | Deno |
 | --- | --- | --- |
 | Linux x86_64 (verified) | [yt-dlp_linux](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_linux) | [Linux x64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip) |
-| Windows x64 (planned) | [yt-dlp.exe](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe) | [Windows x64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip) |
-| macOS Apple Silicon (planned) | [yt-dlp_macos](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos) | [macOS ARM64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-apple-darwin.zip) |
-| macOS Intel (planned) | [yt-dlp_macos](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos) | [macOS x64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-apple-darwin.zip) |
+| Windows x64 (playback unqualified) | [yt-dlp.exe](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe) | [Windows x64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip) |
+| macOS Apple Silicon (playback unqualified) | [yt-dlp_macos](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos) | [macOS ARM64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-apple-darwin.zip) |
+| macOS Intel (playback unqualified) | [yt-dlp_macos](https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos) | [macOS x64 ZIP](https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-apple-darwin.zip) |
 
-All eight OBS 32/33 native build/test/package jobs passed on the [merged video/audio baseline](https://github.com/myrqyry/streaming-media-source/actions/runs/45542976014). The newer TikTok changes and actual OBS 33/Windows/macOS playback still require qualification. Download links are not a production support claim.
+All eight OBS 32/33 native build/test/package jobs passed at source checkpoint `0431678` in the [verified hosted run](https://github.com/myrqyry/streaming-media-source/actions/runs/48935652892), including TikTok support. Actual OBS 33/Windows/macOS playback and runtime updater execution remain unqualified. Download links are not a production support claim.
 
 Official release pages:
 [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases) ·

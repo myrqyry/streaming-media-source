@@ -13,8 +13,10 @@
 - Source-only builds without the bundle automatically discover a complete
   yt-dlp + Deno or Node installation on PATH, in ~/.local/bin or in the
   existing NVM layout. The same Qt HTTPS rendition validation is used.
-- CMake and Qt6 Core/Widgets/Network and libobs/frontend API development
-  headers for building.
+- CMake 3.22+, a C/C++17-capable toolchain, Qt6 Core/Widgets/Network/Svg,
+  matching libobs/frontend API development packages and the corresponding
+  OBS WebSocket API header for building. The runtime WebSocket module is
+  optional for ordinary playback.
 
 ### OBS version and install layout
 
@@ -33,7 +35,7 @@ Windows per-plugin packages belong under `%ProgramData%/obs-studio/plugins`;
 macOS uses the standard OBS plugin bundle directory. Preserve the accompanying
 `data/` directory (bundle resources on macOS). Do not install both layouts
 for the same plugin at once. Close OBS before replacing an installation.
-Both SDK versions passed the merged baseline build matrix; actual OBS 33 playback is not yet qualified. See [CI and package verification](ci.md).
+Both SDK versions passed the hosted build matrix at source checkpoint `0431678`; actual OBS 33 playback remains unqualified. See [CI and package verification](ci.md).
 
 ## Media engine setup
 
@@ -76,7 +78,11 @@ ctest --test-dir build --output-on-failure
 cmake --install build --prefix "$HOME/.config/obs-studio/plugins/obs-streaming-media"
 ```
 
-The commands above target OBS 32 on Linux. Close OBS before installing. For an OBS 33 SDK, use a separate build
+The commands above target OBS 32 on Linux. To build the optional frontend-independent
+Core module, configure with `-DSTREAMING_MEDIA_BUILD_CORE=ON`; it is not
+installed into OBS. See the [Core contract](../README.md#frontend-independent-playback-module).
+
+ Close OBS before installing. For an OBS 33 SDK, use a separate build
 directory, select `-DSTREAMING_MEDIA_PACKAGE_LAYOUT=modern` and stage under
 `"${XDG_DATA_HOME:-$HOME/.local/share}/obs-studio/plugins/obs-streaming-media"`.
 The default `auto` layout follows the detected libobs version; CI explicitly

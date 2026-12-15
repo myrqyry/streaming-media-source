@@ -1,6 +1,6 @@
 # Shared CI qualification candidate
 
-The OBS32/33 eight-target matrix now pins shared engine `d03a43a`. It owns
+The OBS 32/33 eight-target matrix pins shared engine `d03a43a` (full revision `d03a43aa4a574b2ddd35f0e57e7946f7794780c9`). Release audit and draft workflows use the same pin. It owns
 SDK acquisition, native build, named CTests, architecture checks, staging
 and archive readback. Streaming Media Source owns its exact WebSocket
 header pins, four required license notices and Linux image-runtime test.
@@ -16,7 +16,7 @@ verified Deno 2.9.9 and yt-dlp 2026.11.23 passed native Twitch indexed VOD
 playback, dock and external pause/resume, seek, audio and teardown.
 The existing minimum test floors are unchanged; this local result is not
 the hosted OBS 32/33 eight-target matrix or a binary redistribution review.
-The new candidate still requires hosted qualification.
+The cited ten-item candidate is a historical local qualification. The current local queue/bookmark fixes have separate regression evidence below; neither local result establishes a fresh hosted matrix pass.
 
 Local qualification from this checkout: build the pinned shared engine
 and use a fresh runner directory with `OBS_CI_ENGINE_ROOT`, `ENGINE_REVISION`,
@@ -25,6 +25,25 @@ and use a fresh runner directory with `OBS_CI_ENGINE_ROOT`, `ENGINE_REVISION`,
 `bash .github/scripts/ci-verify.sh`. `OBS_CI_LOCAL_SDK` is an explicit local
 Linux-only override; use the actual pinned SDK, never relabel another SDK.
 Native hosts set `OBS_CI_NATIVE_MINIMUM_TESTS=11`.
+
+## Local regression checkpoint — 2026-12-15
+
+At source revision `606847e`, the configured Linux Release build
+(with `STREAMING_MEDIA_BUILD_CORE=ON`, local libobs SDK metadata 32.0.1)
+passed 19/19 CTests, zero failures or skips, in 13.56 seconds.
+Both native modules built. The isolated OBS Properties probe passed all
+11 checks using the offline extractor failure fixture, including genuine
+edit confirmation and private bookmark restoration. This does not
+requalify network playback or seeking after restoring a bookmark.
+
+    cmake --build build --parallel 2
+    ctest --test-dir build --output-on-failure --no-tests=error
+    bash scripts/verify-properties-save.sh "$PWD/build/obs-streaming-media.so"
+
+The 12/11 shared minimum test floors are not the full configured
+inventory. The optional Linux Core test and display-dependent image
+test depend on the configuration and available tools. The hosted
+eight-target result at 0431678 remains a separate checkpoint.
 
 ---
 

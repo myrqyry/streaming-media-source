@@ -46,12 +46,13 @@ Audio extraction validates exact provider identity, HTTPS CDN hosts, dedicated
 audio formats and reachable renditions. It does not use cookies, download
 purchased albums, circumvent access restrictions or fall back to video decoding.
 Use Play to select the first imported entry and prepend the rest, or Queue
-to append without interrupting playback. Imports are bounded to 100 upcoming
-entries and preserve the existing queue. Unsupported URLs are skipped.
+to append without interrupting playback. Imports are bounded to 100 upcoming entries and 100,000 serialized
+queue JSON characters per source, preserving existing entries. Unsupported URLs are skipped.
 Flat collection metadata may not reveal DRM, availability or audio format
 until a track is resolved for playback. Remove unplayable entries or select
-the next track manually; automatic skipping on resolution failure is not
-qualified. Live audio and additional CDN coverage remain future work.
+the next track manually. The optional private/removed-item skip policy
+only applies to recognized item-specific failures; generic errors remain
+visible for Retry. Live audio-provider skip behavior is not qualified. Live audio and additional CDN coverage remain future work.
 Only stream music for which you have the necessary rights.
 
 Real Linux OBS 32.2 smoke tests passed for YouTube, SoundCloud and Bandcamp,
@@ -89,8 +90,7 @@ no redirects, bounded size and image dimensions.
 Visible Twitch queue entries are enriched one at a time by an independent
 metadata-only yt-dlp process with a 20-second timeout and 4 MiB response
 limit; this never downloads the media file or changes playback. YouTube
-queue rows retain their lightweight oEmbed/thumbnail path. Previously
-resolved items reuse session metadata. Counts are extraction-time
+queue rows retain their lightweight oEmbed/thumbnail path. Resolved items reuse session metadata. Counts are extraction-time
 snapshots, not live polling, and missing fields are omitted. Failed
 lookups fall back to URL labels; metadata is not persisted in scenes.
 An offline channel requires a later retry.

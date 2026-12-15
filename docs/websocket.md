@@ -56,10 +56,9 @@ poll `GetRequestStatus` using its requestId and the same sourceUuid to confirm
 `queued`, `duplicate`, `queue_full`, `disabled` or `invalid_url`.
 Immediate failures also include `busy`, `source_not_found`, and
 `unavailable`. An expired or unknown receipt returns `unknown_request`.
-Receipts are bounded in memory and not persisted. Queue entries are persisted
-as before. Canonical media URLs deduplicate supported aliases and exclude the
+Receipts are bounded in memory and not persisted. Queue entries persist in the scene collection. Canonical media URLs deduplicate supported aliases and exclude the
 current item; the remote interface does not accept arbitrary media URLs or
-arbitrary load commands. Queue limit: 100; pending commands: 64.
+arbitrary load commands. Queue limits: 100 upcoming entries and 100,000 serialized JSON characters per source; pending commands: 64. Either queue capacity limit returns `queue_full` without evicting admitted entries.
 
 ### Trusted controls
 

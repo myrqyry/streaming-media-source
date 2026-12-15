@@ -119,7 +119,7 @@ Choose the action that matches what you want to happen:
 - An independent asynchronous yt-dlp flat-playlist request enumerates
   metadata without resolving each item's actual media streams. It examines
   at most 101 entries per import, with a 45-second deadline and 4 MiB
-  response limit. The queue still holds at most 100 upcoming entries.
+  response limit. The queue enforces both its entry limit and serialized-size limit.
 - Cancel while importing to leave playback and queue unchanged. A source
   change cancels an in-flight enumeration; the resulting batch is applied
   to its original source, never a different selected source.
@@ -135,7 +135,8 @@ Choose the action that matches what you want to happen:
 
 The queue limit is shared across providers within each source: at most 100 entries and 100,000 serialized JSON characters. Append and import preserve existing items when either limit is reached. Video and audio sources maintain separate queues. Large playlists are
 truncated rather than paginated; importing the same playlist again may add
-duplicates.
+duplicates. The capacity check prevents creating new oversized queues;
+it does not repair older serialized queues that exceed the loader limit.
 
 ### Shuffle and repeat
 
@@ -197,6 +198,9 @@ settings are read on source creation and removed before the editor
 takes its settings snapshot; subsequent saves use private settings.
 The OBS load callback restores private bookmarks using the existing
 generation-cancelled playback path after libobs installs private settings.
+The native Properties regression probe exercises the untouched close, real
+edit confirmation, legacy migration, private stopped/paused restoration
+and save during transport changes using an offline extractor fixture.
 
 
 Restoration is approximate: provider seek accuracy, FFmpeg keyframes,
