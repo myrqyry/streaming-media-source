@@ -50,7 +50,7 @@ Mix supported services **in the same source's queue**. A video queue can contain
 - Upcoming entries persist in the scene collection; artwork and metadata are cached for the session. Stop preserves the queue.
 - Automatic advancement follows natural endings, not errors. Live channels need manual advancement. A failed resolution surfaces Retry rather than silently discarding an entry.
 
-Up to 100 upcoming entries per source. Imports can be cancelled and respect existing queue capacity. Shuffle reorders upcoming entries once; Repeat One replays the current completed item, and Repeat Queue rotates completed items with Auto advance enabled. See the [playback and queue guide](docs/playback.md).
+Up to 100 upcoming entries and 100,000 serialized queue JSON characters per source. Imports can be cancelled and preserve existing entries when either capacity limit is reached. Shuffle reorders upcoming entries once; Repeat One replays the current completed item, and Repeat Queue rotates completed items with Auto advance enabled. See the [playback and queue guide](docs/playback.md).
 
 ## Installation
 
@@ -81,7 +81,7 @@ The bundled Linux x86_64 runtime includes yt-dlp and Deno. Module-only builds ca
 | macOS Apple Silicon | Passed | Passed |
 | macOS Intel | Passed | Passed |
 
-**Build, test and packaging baseline:** All eight platform/SDK jobs passed at source checkpoint `0431678` in the [verified Actions run](https://github.com/myrqyry/streaming-media-source/actions/runs/48935652892) (OBS 32.2.0 and 33.0.3; Linux x86_64, Windows x64, macOS Intel and Apple Silicon). The run passed 17 CTests per Linux job and 16 per Windows/macOS job and produced eight module-only test archives (see [artifact review](third-party/hosted-artifact-review.json)). Choose the package matching your installed OBS and architecture; CI artifacts are not tagged releases and may expire. Later commits add optional seek activity and local decoder-side chroma reconstruction; this hosted baseline does not qualify those later changes. Earlier Linux native playback tests cover the listed providers; the shared workflow's module-only packages are now qualified.
+**Build, test and packaging baseline:** All eight platform/SDK jobs passed at source checkpoint `0431678` in the [verified Actions run](https://github.com/myrqyry/streaming-media-source/actions/runs/48935652892) (OBS 32.2.0 and 33.0.3; Linux x86_64, Windows x64, macOS Intel and Apple Silicon). The run passed 17 CTests per Linux job and 16 per Windows/macOS job and produced eight module-only test archives (see [artifact review](third-party/hosted-artifact-review.json)). Choose the package matching your installed OBS and architecture; CI artifacts are not tagged releases and may expire. The hosted baseline at `0431678` does not cover optional seek activity, local decoder-side chroma reconstruction, private resume-bookmark persistence or the serialized queue-capacity fix. Native Linux playback tests cover the listed providers; module-only package qualification applies to the cited revision.
 
 **Runtime qualification:** native Linux OBS 32.2 is the exercised playback environment. OBS 33, Windows/macOS playback and Flatpak still need qualification. Build for the correct SDK and use its corresponding install layout. Do not install an OBS 33 module into OBS 32.
 
@@ -93,6 +93,45 @@ Trusted OBS WebSocket clients can discover sources, submit queue requests, read 
 
 [WebSocket API and example](docs/websocket.md)
 
+## Additional components
+
+### Selected rendition diagnostics
+
+The dock reports the selected extractor rendition codec, dimensions and frame rate when known, alongside the actual decoded dimensions. HEVC and AV1 are recognized, including fallback to H.264 when higher renditions cannot be reached. These fields describe resolver metadata, not measured frame rate or confirmed hardware decoding. No signed media URLs are included.
+
+### Async Image (Streaming Media)
+
+Add **Async Image (Streaming Media)** for local PNG/JPEG/GIF and other image
+formats supported by libobs. File polling and decoding run on a joined worker;
+a new image replaces the displayed texture only after successful upload.
+Failed or missing replacements retain the last good image with bounded retry
+backoff. Clearing the path or enabling unload while hidden releases the
+texture. Animated GIFs advance on the video clock.
+
+A single source retains at most one pending request and one decoded candidate.
+The input file and retained decoded dimensions/memory are limited; the native
+decoder's temporary allocations and texture-upload time are not hard bounded.
+This is a separate source type, not a replacement for existing OBS sources.
+Thumbnail downloads also decode on a bounded worker instead of the dock's
+GUI thread.
+
+Linux verification: `ctest --test-dir build --output-on-failure` includes
+a real libobs graphics/pixel test when `xvfb-run` is available.
+
+### Experimental decoder chroma reconstruction
+
+An optional, separately built local Linux decoder companion reconstructs
+supported 8-bit SDR 4:2:0 chroma before RGB conversion. The stock decoder
+remains the default. See [local preparation and qualification](docs/chroma-decoder.md).
+
+### Frontend-independent playback module
+
+For an application embedding libobs rather than the OBS Studio frontend, configure the existing CMake project with `-DSTREAMING_MEDIA_BUILD_CORE=ON` and build the `obs-streaming-media-core` target. The optional module uses the exact same video/audio source registrations, resolver, queue, FFmpeg child, audio handoff and recovery logic. It does not link the OBS frontend API, register a Qt dock, register WebSocket handlers or register the async image source. It requires the matching libobs SDK/runtime and Qt Core, Gui and Network libraries. The default OBS Studio plugin target and installation are unchanged; the core target is deliberately not installed into OBS.
+
+The embedding application must open this specific module, check its libobs module version and `streaming_media_core_abi()` (currently 2), and then initialize it. `streaming_media_core_url(const char*, bool audioOnly)` returns an allocated canonical public provider URL or null for an unsupported URL; free returned strings with libobs `bfree`. The core creates a QCoreApplication if the host has none, and releases its own application at unload. It selects a bundled extractor/runtime under its supplied module data directory or the existing system runtime discovery. It does not load OBS's managed runtime configuration or provide updater UI. Keep sources destroyed before shutting down libobs. No provider support is widened by this adapter.
+
+Core ABI 2 provides local-only queue control. The `streaming_media_queue_status_v1` source proc returns a JSON snapshot containing the current requested URL setting, upcoming items, autoAdvance, and a monotonic revision. Checked load commands canonicalize supported public URLs; direct OBS settings updates are reflected when their deferred source update is applied, including rejected or empty selections. `streaming_media_queue_v1` accepts an explicit operation and expected snapshot, returning a request ID and pending admission status. The existing video-thread queue processor checks the snapshot before applying edits, publishes a synchronized snapshot and receipt, and supports append, remove, move, clear, autoplay, load, play, next and shuffle. Repeat mode is a separate source setting (`repeat_mode`: 0 off, 1 one, 2 queue); the existing local command proc accepts `repeat` with the mode as target. The checked snapshot schema is unchanged. Poll the existing `streaming_media_request_status` proc for applied, stale or invalid. Applied means queue mutation/selection, not successful provider playback. Legacy Studio dock/remote interfaces remain unchanged.
+
 ## Troubleshooting
 
 | Symptom | First check |
@@ -101,7 +140,7 @@ Trusted OBS WebSocket clients can discover sources, submit queue requests, read 
 | Media engine missing | [Install or refresh the runtime](docs/runtime-setup.md). |
 | Link no longer resolves | Check extractor updates and retry; rollback to the bundled extractor if needed. |
 | TikTok does not open | Use a full public video URL; check file-size limit, available disk space and accessibility. |
-| Collection has missing entries | Check availability and the 100-entry queue limit; some entries fail only at playback time. |
+| Collection has missing entries | Check availability and the queue's entry and serialized-size limits; some entries fail only at playback time. |
 | Playback stalls | Hover the media status for decoder health, clock progress and retry information; try lower resolution or software decoding and retry resolution. |
 
 Redact signed media URLs, credentials, local paths and private scene information before sharing logs.
@@ -126,40 +165,3 @@ For public media you have permission to play or rebroadcast. No browser capture,
 Project code: [GPL-3.0-or-later](LICENSE). Third-party components retain their own licenses. See [licensing and distribution](docs/licensing.md) and [runtime notices](third-party/README.md).
 
 Built on [OBS Studio](https://github.com/obsproject/obs-studio) and [yt-dlp](https://github.com/yt-dlp/yt-dlp), with [Deno](https://github.com/denoland/deno) for JavaScript execution.
-
-### Async Image (Streaming Media)
-
-Add **Async Image (Streaming Media)** for local PNG/JPEG/GIF and other image
-formats supported by libobs. File polling and decoding run on a joined worker;
-a new image replaces the displayed texture only after successful upload.
-Failed or missing replacements retain the last good image with bounded retry
-backoff. Clearing the path or enabling unload while hidden releases the
-texture. Animated GIFs advance on the video clock.
-
-A single source retains at most one pending request and one decoded candidate.
-The input file and retained decoded dimensions/memory are limited; the native
-decoder's temporary allocations and texture-upload time are not hard bounded.
-This is a separate source type, not a replacement for existing OBS sources.
-Thumbnail downloads also decode on a bounded worker instead of the dock's
-GUI thread.
-
-Linux verification: `ctest --test-dir build --output-on-failure` includes
-a real libobs graphics/pixel test when xvfb-run is available.
-
-### Frontend-independent playback module
-
-For an application embedding libobs rather than the OBS Studio frontend, configure the existing CMake project with `-DSTREAMING_MEDIA_BUILD_CORE=ON` and build the `obs-streaming-media-core` target. The optional module uses the exact same video/audio source registrations, resolver, queue, FFmpeg child, audio handoff and recovery logic. It does not link the OBS frontend API, register a Qt dock, register WebSocket handlers or register the async image source. It requires the matching libobs SDK/runtime and Qt Core, Gui and Network libraries. The default OBS Studio plugin target and installation are unchanged; the core target is deliberately not installed into OBS.
-
-The embedding application must open this specific module, check its libobs module version and `streaming_media_core_abi()` (currently 2), and then initialize it. `streaming_media_core_url(const char*, bool audioOnly)` returns an allocated canonical public provider URL or null for an unsupported URL; free returned strings with libobs `bfree`. The core creates a QCoreApplication if the host has none, and releases its own application at unload. It selects a bundled extractor/runtime under its supplied module data directory or the existing system runtime discovery. It does not load OBS's managed runtime configuration or provide updater UI. Keep sources destroyed before shutting down libobs. No provider support is widened by this adapter.
-
-Core ABI 2 adds local-only queue control. The `streaming_media_queue_status_v1` source proc returns a JSON snapshot containing the current requested URL setting, upcoming items, autoAdvance, and a monotonic revision. Checked load commands canonicalize supported public URLs; direct OBS settings updates are reflected when their deferred source update is applied, including rejected or empty selections. `streaming_media_queue_v1` accepts an explicit operation and expected snapshot, returning a request ID and pending admission status. The existing video-thread queue processor checks the snapshot before applying edits, publishes a synchronized snapshot and receipt, and supports append, remove, move, clear, autoplay, load, play, next and shuffle. Repeat mode is a separate source setting (`repeat_mode`: 0 off, 1 one, 2 queue); the existing local command proc accepts `repeat` with the mode as target. The checked snapshot schema is unchanged. Poll the existing `streaming_media_request_status` proc for applied, stale or invalid. Applied means queue mutation/selection, not successful provider playback. Legacy Studio dock/remote interfaces remain unchanged.
-
-### Selected rendition diagnostics
-
-The dock reports the selected extractor rendition codec, dimensions and frame rate when known, alongside the actual decoded dimensions. HEVC and AV1 are recognized, including fallback to H.264 when higher renditions cannot be reached. These fields describe resolver metadata, not measured frame rate or confirmed hardware decoding. No signed media URLs are included.
-
-### Experimental decoder chroma reconstruction
-
-An optional, separately built local Linux decoder companion reconstructs
-supported 8-bit SDR 4:2:0 chroma before RGB conversion. The stock decoder
-remains the default. See [local preparation and qualification](docs/chroma-decoder.md).

@@ -156,6 +156,19 @@ For automatic playing-state restoration, use `record-playing` and
 runs to test the audio source. The test URL must be a supported finite item.
 See [startup resume](playback.md#resume-after-reopening-obs).
 
+To check that private resume-bookmark saves do not trigger false
+unsaved-changes warnings in OBS Properties and that legacy public bookmarks
+migrate correctly, run the isolated Linux probe with a matching OBS SDK
+and built module:
+
+```sh
+bash scripts/verify-properties-save.sh "$PWD/build/obs-streaming-media.so"
+```
+
+The probe uses an isolated OBS profile, Xvfb and an intentionally failing
+offline extractor fixture. It exercises Properties and persistence, not
+successful provider playback or decoder seeking.
+
 For a staged bundled build, set `SMOKE_MODULE_DATA` to the staged
 `data/` directory and point the test at the staged module binary.
 The test can run with an empty PATH and a fresh HOME to verify runtime

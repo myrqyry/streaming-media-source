@@ -20,7 +20,7 @@ play.
 
 For trusted broadcaster integrations, separately enable **Allow trusted
 WebSocket playback and queue controls** (`remote_controls`). Both
-`remote_requests` and `remote_controls` must be enabled for the new
+`remote_requests` and `remote_controls` must be enabled for the
 mutating vendor requests. Both default to off. Permissions are checked
 at admission and again when the source processes the command. Existing
 submission-only integrations do not gain moderation privileges.
@@ -95,5 +95,5 @@ qualification covers discovery, submission, separate opt-ins, read-only
 health, invalid/stale edits, reorder/remove/clear, Auto advance, Next,
 Stop and Play/Pause/Restart dispatch. The test uses a synthetic failing
 extractor for transport; it does not demonstrate successful provider
-playback under the new remote commands. Other platforms and exhaustive
+playback under the remote moderation commands. Other platforms and exhaustive
 concurrent permission/transport interleavings remain unqualified.

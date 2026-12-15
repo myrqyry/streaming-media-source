@@ -19,7 +19,7 @@ Paste a media link and select Play or Queue. The current thumbnail, title,
 actual decoded resolution, state, timeline and transport controls are shown
 without a browser. The queue is stored per source in the scene collection.
 Double-click an item to play it, or use the arrows and remove button.
-Pause/Play immediately reflects the requested transport action and reconciles with the decoder state; rapid successive clicks no longer send duplicate pause commands based on stale dock polling. The dock preview remains a still image, not a live video monitor.
+Pause/Play immediately reflects the requested transport action and reconciles with the decoder state; rapid successive clicks do not send duplicate pause commands based on stale dock polling. The dock preview remains a still image, not a live video monitor.
 Auto advance is off by default; when enabled it advances after an
 observed natural VOD end. Stop leaves upcoming entries intact. A premature
 decoder end or error normally preserves the queue and surfaces Retry, which
@@ -122,7 +122,7 @@ Choose the action that matches what you want to happen:
   response limit. The queue still holds at most 100 upcoming entries.
 - Cancel while importing to leave playback and queue unchanged. A source
   change cancels an in-flight enumeration; the resulting batch is applied
-  to its original source, never the newly selected source.
+  to its original source, never a different selected source.
 - Known inaccessible entries are skipped; entries unavailable only at
   playback time may still fail later. The dock reports the number actually
   queued and capacity limits.
@@ -182,8 +182,8 @@ Live streams reconnect rather than seeking to an old live timestamp.
 The initial activation after restoring a bookmark does not invoke
 **Restart on scene activation**; later activations still honor that setting.
 Manual Restart and selecting another item start from the beginning.
-Disabling startup resume restores the old startup behavior and clears the
-saved bookmark on the next normal OBS save.
+Disabling startup resume skips restoration of the saved position and
+transport state and clears the bookmark on the next normal OBS save.
 
 The bookmark is tied to the source UUID and selected URL using a digest;
 renaming a source does not change it, but copying settings to another
