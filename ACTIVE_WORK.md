@@ -1,3 +1,24 @@
+# 2026-12-15 — Provider queue metadata runtime selection
+
+Follow-up to the packed audit's metadata ambiguity. Verified actual dock
+fetchProviderMetadata omitted explicit selected JS runtime flags, unlike
+foreground extraction and collection import. The helper
+metadataExtractorArguments now pins --no-js-runtimes plus the selected
+Deno/Node path and retains exact provider extraction, bounded output,
+20s timeout, cancellation and no-download behavior. Deterministic runtime
+tests assert both Deno and Node selection and Twitch clip isolation;
+production dock consumes the same builder. Full native/Core build and
+configured CTest 19/19 passed. RED native queued metadata request lacked
+these flags; a live dock argv-capture fixture proved flaky and was not
+retained, replaced by deterministic shared command contract tests.
+No new provider-network metadata qualification, installation, push or
+OBS restart. Reviewed remaining audit ambiguities: strict lowercase
+no_proxy gate is explicitly guarded by tests and documented as an FFmpeg
+safety restriction; retired temp cache has a 2-item admission limit, but
+exhaustive decoder-retirement races remain unqualified; leading HLS
+DISCONTINUITY tag semantics remain unmodified pending a targeted
+standards/player test. Existing untracked Python cache preserved.
+
 # 2026-12-15 — Runtime path and stopped-media queue regressions
 
 RED: relative bundled runtime falsely set updated; native Core source

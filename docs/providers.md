@@ -89,7 +89,9 @@ no redirects, bounded size and image dimensions.
 
 Visible Twitch queue entries are enriched one at a time by an independent
 metadata-only yt-dlp process with a 20-second timeout and 4 MiB response
-limit; this never downloads the media file or changes playback. YouTube
+limit, using the same selected Deno/Node runtime as playback and playlist
+import. The extractor cannot silently select an ambient JavaScript runtime.
+This never downloads the media file or changes playback. YouTube
 queue rows retain their lightweight oEmbed/thumbnail path. Resolved items reuse session metadata. Counts are extraction-time
 snapshots, not live polling, and missing fields are omitted. Failed
 lookups fall back to URL labels; metadata is not persisted in scenes.

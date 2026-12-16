@@ -1,4 +1,5 @@
 #include "media-runtime.hpp"
+#include "metadata-command.hpp"
 #include "resolver.hpp"
 #include "runtime-update.hpp"
 #include <QCryptographicHash>
@@ -126,6 +127,26 @@ int main(int argc, char **argv) {
 
   check(manualRuntimeDirectory({}).isEmpty(),
         "empty managed path never relative");
+  // The dock's offscreen metadata extractor must match foreground runtime
+  // selection and cannot silently use an ambient JS engine on PATH.
+  const auto clip = QStringLiteral("https://clips.twitch.tv/HyperWimpyCourgetteLitty-FgZ8Z7UWKlWBjo2e");
+  const MediaRuntime selected{executablePath(manual+"/yt-dlp"),
+                              executablePath(manual+"/deno"), "deno"};
+  const auto metadataArgs = metadataExtractorArguments(selected, clip);
+  const auto jsFlag = metadataArgs.indexOf("--js-runtimes");
+  const auto providerFlag = metadataArgs.indexOf("--use-extractors");
+  check(metadataArgs.contains("--no-js-runtimes") &&
+            jsFlag >= 0 && jsFlag + 1 < metadataArgs.size() &&
+            metadataArgs[jsFlag+1] == "deno:" + selected.js &&
+            providerFlag >= 0 && providerFlag + 1 < metadataArgs.size() &&
+            metadataArgs[providerFlag+1] == "twitch:clips" &&
+            metadataArgs.last() == clip,
+        "queued-item metadata uses selected JS engine and provider scope");
+  const auto nodeArgs = metadataExtractorArguments(
+      {selected.extractor, executablePath(root+"/system/node"), "node"}, clip);
+  check(nodeArgs.contains("node:" + executablePath(root+"/system/node")) &&
+            !nodeArgs.contains("deno:" + selected.js),
+        "metadata uses selected system Node rather than guessed Deno");
   check(validMediaUrl("https://r1.googlevideo.com/video?x=%2F"),
         "valid rendition");
   check(!validMediaUrl("https://googlevideo.com.evil.invalid/x"),

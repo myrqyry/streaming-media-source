@@ -3,6 +3,7 @@
 #include "mingcute-icons.hpp"
 #include "media-queue.hpp"
 #include "media-runtime.hpp"
+#include "metadata-command.hpp"
 #include "extractor-proxy.hpp"
 #include "playlist-import.hpp"
 #include "playlist-metadata.hpp"
@@ -1093,10 +1094,7 @@ class MediaDock : public QWidget {
     metadataBytes.clear();
     metadataOverflow = false;
     p->setProgram(engine.extractor);
-    p->setArguments({"--ignore-config", "--no-playlist", "--skip-download",
-                     "--no-warnings", "--no-progress", "--socket-timeout", "8",
-                     "--retries", "0", "--use-extractors",
-                     providerExtractor(key), "-J", "--", key});
+    p->setArguments(metadataExtractorArguments(engine, key));
     auto drain = [this, p] {
       if (metadataProcess != p)
         return;
