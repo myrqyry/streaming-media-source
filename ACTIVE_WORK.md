@@ -1,3 +1,25 @@
+# 2026-12-15 — Runtime path and stopped-media queue regressions
+
+RED: relative bundled runtime falsely set updated; native Core source
+failed to reopen a whitespace-equivalent URL after Stop. GREEN: compare
+executable paths through the existing absolute/executable validation;
+trim local Load input and compare selections using the source-update
+identity. Tests cover relative bundled/manual paths, both padded URL
+directions, same-URL Next and worker-thread Stop/Restart ordering.
+Audit's proposed transport race does not hold for the installed Linux
+libobs: local OBS source and installed binary show media actions enter a
+mutex-protected FIFO and run on the source video tick; activation follows
+the same tick path. No redundant mailbox added. Synthetic transport
+regression is not active-decoder sanitizer coverage; OBS 33 and other
+platforms remain unqualified for this change.
+Full native/Core build, configured CTest 19/19, native Properties 11/11,
+isolated real YouTube resume smoke exit 0 (1920x1080, 25 nonblack frames,
+38 source and 41 mixed audio blocks, resume/seek/pause/teardown passed).
+Logs /tmp/sm-transport-{red,green2,props,live}.log; live decoder diagnostic
+log is private and may contain signed rendition URLs. No live installation,
+restart or push. The audit's four speculative metadata/HLS/proxy/cache
+questions remain open, not established defects.
+
 # 2026-12-14 — Bug hunt: queue persistence and playlist admission
 
 RED: queue-test accepted up to 100 long valid YouTube URLs although the

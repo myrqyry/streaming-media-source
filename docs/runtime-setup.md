@@ -88,7 +88,9 @@ official stable yt-dlp asset for Linux x86_64, Windows x64 or macOS
 SHA-256 digest and candidate version launch before atomically activating
 a versioned executable. The original extractor and Deno are unchanged.
 Managed updates for manual pairs use a separate `manual-updates`
-directory; system-discovered executables are not managed.
+directory; system-discovered executables are not managed. Runtime selection
+compares absolute executable paths, so relative or non-normalized runtime
+directories alone do not indicate an active update.
 
 **Use original extractor** removes the activation marker without deleting
 an executable that might still be running. Subsequent resolutions use

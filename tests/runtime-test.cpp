@@ -114,6 +114,16 @@ int main(int argc, char **argv) {
   fixture(root + "/bundled/deno");
   r = selectMediaRuntime(root + "/bundled", managed, {root + "/system"}, false);
   check(r.bundled && !r.userProvided, "complete pinned bundle stays preferred");
+  const auto relative = QDir::current().relativeFilePath(root);
+  r = selectMediaRuntime(relative + "/bundled/.", relative + "/managed/.", {}, false);
+  check(r.ready() && r.bundled && !r.updated &&
+            r.extractor == executablePath(root + "/bundled/yt-dlp"),
+        "relative bundle without override is not marked updated");
+  r = selectMediaRuntime(relative + "/missing", relative + "/managed/.", {}, false);
+  check(r.ready() && r.userProvided && !r.updated &&
+            r.extractor == executablePath(manual + "/yt-dlp"),
+        "relative manual runtime without override is not marked updated");
+
   check(manualRuntimeDirectory({}).isEmpty(),
         "empty managed path never relative");
   check(validMediaUrl("https://r1.googlevideo.com/video?x=%2F"),

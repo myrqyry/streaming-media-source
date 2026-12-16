@@ -19,6 +19,8 @@ Paste a media link and select Play or Queue. The current thumbnail, title,
 actual decoded resolution, state, timeline and transport controls are shown
 without a browser. The queue is stored per source in the scene collection.
 Double-click an item to play it, or use the arrows and remove button.
+Surrounding whitespace does not change the selected URL identity; loading
+or advancing to the same URL after Stop restarts resolution.
 Pause/Play immediately reflects the requested transport action and reconciles with the decoder state; rapid successive clicks do not send duplicate pause commands based on stale dock polling. The dock preview remains a still image, not a live video monitor.
 Auto advance is off by default; when enabled it advances after an
 observed natural VOD end. Stop leaves upcoming entries intact. A premature

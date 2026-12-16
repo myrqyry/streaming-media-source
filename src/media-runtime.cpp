@@ -158,7 +158,7 @@ MediaRuntime selectMediaRuntime(const QString &bundle, const QString &managed,
   auto engine = findMediaRuntime(bundle, {}, false);
   if (engine.ready()) {
     auto updated = runtimeUpdatesSupported()
-        ? preferredRuntimeExecutable(bundle, managed) : QString{};
+        ? executable(preferredRuntimeExecutable(bundle, managed)) : QString{};
     if (!updated.isEmpty() && updated != engine.extractor) {
       engine.extractor = updated;
       engine.updated = true;
@@ -170,8 +170,8 @@ MediaRuntime selectMediaRuntime(const QString &bundle, const QString &managed,
     engine.bundled = false;
     engine.userProvided = true;
     if (runtimeUpdatesSupported()) {
-      auto updated = preferredRuntimeExecutable(manualRuntimeDirectory(managed),
-                                              runtimeUpdateRoot(bundle, managed));
+      auto updated = executable(preferredRuntimeExecutable(
+          manualRuntimeDirectory(managed), runtimeUpdateRoot(bundle, managed)));
       if (!updated.isEmpty() && updated != engine.extractor) {
         engine.extractor = updated;
         engine.updated = true;

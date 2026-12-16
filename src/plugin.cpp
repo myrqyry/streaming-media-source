@@ -1580,7 +1580,7 @@ struct Source {
     const bool moderatorEnabled = remoteEnabled && obs_data_get_bool(settings,"remote_controls");
     const bool skipEnabled = obs_data_get_bool(settings, "skip_unavailable");
     obs_data_release(settings);
-    auto initialUrl = url;
+    const auto initialUrl = url.trimmed();
     bool initialAuto = autoAdvance, load = false;
     QList<QPair<QString, QString>> receipts;
     bool transportIntent = false;
@@ -1686,9 +1686,10 @@ struct Source {
         mode = repeatMode(c.target);
       else if (c.op == "shuffle")
         q.shuffle();
-      else if (c.op == "load" && validSourceMediaUrl(c.url, audioOnly)) {
-        auto twitch = canonicalProviderUrl(c.url);
-        url = twitch.isEmpty() ? c.url : twitch;
+      else if (c.op == "load" && validSourceMediaUrl(c.url.trimmed(), audioOnly)) {
+        const auto requested = c.url.trimmed();
+        auto twitch = canonicalProviderUrl(requested);
+        url = twitch.isEmpty() ? requested : twitch;
         load = true;
       } else if (c.op == "play" && matches()) {
         url = q.take(c.row);
@@ -1710,7 +1711,7 @@ struct Source {
           q = std::move(candidate);
           url = chosen;
           load = naturalLoad = true;
-          if (url != initialUrl)
+          if (url.trimmed() != initialUrl)
             endContinuation = SkipTicket{endedGeneration, url.trimmed()};
         }
       }
@@ -1750,7 +1751,7 @@ struct Source {
       }
       obs_source_update(parent, patch);
       obs_data_release(patch);
-      if (load && url == initialUrl &&
+      if (load && url.trimmed() == initialUrl &&
           (!naturalLoad || (finished && !desiredPaused && endedGeneration == epoch.load())))
         reload();
     }
@@ -2470,6 +2471,8 @@ void seek(void *p, int64_t ms) {
                               s->finiteHlsClock ? s->vodClock.target(ms) : ms);
   }
 }
+// libobs dispatches native media actions on obs_source_video_tick before
+// invoking our video_tick callback; keep their FIFO ordering there.
 void restart(void *p) { self(p)->reload(); }
 void stop(void *p) {
   self(p)->cancel();

@@ -298,6 +298,62 @@ exit 1
   check(q.value("current").toString()==slow&&q.value("items").toArray()==QJsonArray{first}&&
     obs_source_media_get_state(source)==OBS_MEDIA_STATE_STOPPED,"manual stop preserves queue");
   release(source);
+  // OBS Properties can preserve surrounding whitespace in the public URL.
+  // Loading or selecting the same logical URL must restart stopped media.
+  for (bool paddedSettings : {true, false}) {
+    auto *same = makeSource(paddedSettings ? " " + bad + " " : bad,
+                            {first}, false, false);
+    check(waitFor([&]{return obs_source_media_get_state(same)==OBS_MEDIA_STATE_ERROR;}),
+          "same URL fixture resolved");
+    obs_source_media_stop(same);
+    check(waitFor([&]{return obs_source_media_get_state(same)==OBS_MEDIA_STATE_STOPPED;}),
+          "same URL fixture stopped");
+    calldata_t load;calldata_init(&load);
+    calldata_set_string(&load,"op","load");
+    const auto requested = paddedSettings ? bad : " " + bad + " ";
+    calldata_set_string(&load,"url",qPrintable(requested));
+    calldata_set_int(&load,"row",-1);calldata_set_int(&load,"target",-1);
+    check(proc_handler_call(obs_source_get_proc_handler(same),"streaming_media_command",&load),
+          "same URL dispatched through local dock command");
+    calldata_free(&load);
+    check(waitFor([&]{return obs_source_media_get_state(same)==OBS_MEDIA_STATE_ERROR;}),
+          "whitespace-equivalent load resolves again after stop");
+    check(snapshot(same).value("queue").toObject().value("items").toArray()==QJsonArray{first},
+          "same URL reload preserves queue");
+    release(same);
+  }
+  auto *sameNext = makeSource(" " + bad + " ", {bad, first}, false, false);
+  check(waitFor([&]{return obs_source_media_get_state(sameNext)==OBS_MEDIA_STATE_ERROR;}),
+        "same next fixture resolved");
+  obs_source_media_stop(sameNext);
+  check(waitFor([&]{return obs_source_media_get_state(sameNext)==OBS_MEDIA_STATE_STOPPED;}),
+        "same next fixture stopped");
+  obs_source_media_next(sameNext);
+  check(expect(sameNext,bad,{first}),"whitespace-equivalent next resolves and consumes only selected item");
+  release(sameNext);
+  // The native libobs dispatcher owns the transport FIFO. Exercise calls
+  // submitted by a worker, with the real graphics thread running.
+  auto *transport = makeSource(slow,{first},false,false);
+  check(waitFor([&]{return obs_source_media_get_state(transport)==OBS_MEDIA_STATE_OPENING;}),
+        "transport fixture opening");
+  std::thread controls([&]{
+    for(int i=0;i<24;++i){
+      obs_source_media_restart(transport);
+      obs_source_media_stop(transport);
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  });
+  controls.join();
+  check(waitFor([&]{return obs_source_media_get_state(transport)==OBS_MEDIA_STATE_STOPPED;}),
+        "cross-thread transport FIFO ends stopped");
+  std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+  check(obs_source_media_get_state(transport)==OBS_MEDIA_STATE_STOPPED &&
+        snapshot(transport).value("queue").toObject().value("items").toArray()==QJsonArray{first},
+        "cancelled result cannot revive stopped source or consume queue");
+  std::thread restartLast([&]{obs_source_media_stop(transport);obs_source_media_restart(transport);});
+  restartLast.join();
+  check(expect(transport,slow,{first}),"reverse transport ordering ends in fresh resolution");
+  release(transport);
   // Exercise the same unchecked append path the native dock uses. A
   // near-limit queue must survive the next video tick and serialization.
   const QString longUrl=first+"&context="+QString(1900,'x');

@@ -16,6 +16,15 @@ VOD progress serializes seek, reset, observation and position reads with
 a dedicated mutex; seek confirmation uses overflow-safe timestamp
 differences. This protects progress state, not the entire decoder lifecycle.
 
+Native OBS Stop, Restart and Play/Pause actions enter libobs's media-action
+FIFO and are dispatched by the source video tick before the plugin tick.
+Scene activation is dispatched on that same tick path. The plugin does
+not add a second transport mailbox or coalesce those actions. Queue URL
+comparison uses the same surrounding-whitespace normalization as source
+settings updates. Native Core regressions cover reloading equivalent
+URLs after Stop and worker-thread Stop/Restart ordering with a synthetic
+extractor; they are not a sanitizer or active-decoder race qualification.
+
 ## Architecture
 
 The bundled or system yt-dlp runs on a cancellable worker with explicit time/size bounds and without
