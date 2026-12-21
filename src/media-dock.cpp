@@ -849,8 +849,9 @@ class MediaDock : public QWidget {
         QMenu choice(this);
         auto video = choice.addAction("This video");
         auto all = choice.addAction("Entire playlist");
+        QPointer<MediaDock> self(this);
         auto chosen = choice.exec(url->mapToGlobal(QPoint(0, url->height())));
-        if (!chosen)
+        if (!self || shuttingDown || !chosen)
           return;
         entire = chosen == all;
       }
@@ -1960,20 +1961,16 @@ public:
     refreshCount = 0;
     refresh();
   }
-  ~MediaDock() override {
-    shuttingDown = true;
-    thumbnails.stop();
-    cancelMetadata();
-    cancelImport({});
-    stopEngineUpdate();
-  }
+  ~MediaDock() override { shutdown(); }
   void shutdown() {
+    if (shuttingDown)
+      return;
+    shuttingDown = true;
+    timer->stop();
     cancelMetadata();
     cancelImport({});
     stopEngineUpdate();
-    shuttingDown = true;
     thumbnails.stop();
-    timer->stop();
     if (playlistReply)
       playlistReply->abort();
     if (thumbnailReply)
@@ -1982,6 +1979,7 @@ public:
 };
 QPointer<MediaDock> dock;
 bool registered = false;
+bool callbackRegistered = false;
 void frontendEvent(enum obs_frontend_event event, void *) {
   if (event == OBS_FRONTEND_EVENT_THEME_CHANGED && dock)
     dock->themeChanged();
@@ -1999,6 +1997,8 @@ QWidget *createMediaDockWidget(const QString &bundle, const QString &managed,
                        std::move(outputActive));
 }
 void registerMediaDock(const QString &bundle, const QString &managed) {
+  if (registered || dock)
+    return;
   if (!qobject_cast<QApplication *>(QCoreApplication::instance()) ||
       !obs_frontend_get_main_window())
     return;
@@ -2010,11 +2010,17 @@ void registerMediaDock(const QString &bundle, const QString &managed) {
   }
   dock = widget;
   registered = true;
-  obs_frontend_add_event_callback(frontendEvent, nullptr);
+  if (!callbackRegistered) {
+    obs_frontend_add_event_callback(frontendEvent, nullptr);
+    callbackRegistered = true;
+  }
 }
 void unregisterMediaDock() {
-  if (registered) {
+  if (callbackRegistered) {
     obs_frontend_remove_event_callback(frontendEvent, nullptr);
+    callbackRegistered = false;
+  }
+  if (registered) {
     if (dock)
       dock->shutdown();
     obs_frontend_remove_dock(dockId);
