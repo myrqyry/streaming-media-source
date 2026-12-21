@@ -17,6 +17,10 @@ Keep the module independent of Aftermarket, AudioBus and Veyax.
 - Resume bookmarks use serialized private OBS source settings, not
   editable public properties. Preserve legacy migration and generation
   cancellation when restoring saved transport.
+- Streaming Audio settings and bookmark restoration apply on the source
+  tick, preserving absent defaults. Core's self-created Qt application has
+  process lifetime; sources retain shared playlist-server references through
+  teardown, and hosts still destroy sources before `obs_shutdown()`.
 - Remote submission and trusted moderation have independent explicit
   opt-ins. A command receipt is not a playback success receipt.
 - Use the pinned shared CI engine and matching SDK/layout; distinguish

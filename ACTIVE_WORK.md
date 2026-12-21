@@ -1,3 +1,37 @@
+# 2026-12-20 — Native source, image and teardown lifecycle
+
+Branch context: master moved to 8c665fd during this slice, committing the dock
+callback/shutdown fix. Current working tree adds the remaining lifecycle
+hardening below and preserves the unrelated Python cache. No committed work is
+being reported as dirty implementation.
+
+RED: the Core module-lifetime regression destroyed QCoreApplication while a
+source remained alive and failed after normal source release; the initial
+force-shutdown variant also exposed libobs's separate private-child force-free
+ordering and was narrowed to explicit module unload plus normal source
+teardown. Real audio record/restore then exposed a second defect: patch updates
+without defaults reset speed/buffer and triggered a fresh resolve, leaving
+position zero. GIF admission initially rejected a valid fixture because an
+absent local color table was mishandled; the parser was corrected, not the test.
+GREEN: audio settings and private bookmark loads coalesce onto the source tick,
+merge stored settings and preserve absent defaults. Queue-only edits no longer
+re-resolve. Core's self-created Qt application has process lifetime and each
+source holds its playlist server. WebSocket requests unregister, dock teardown
+is idempotent and modal return is guarded. GIF cache budget is checked before
+native decode; animation preserves 200ms ticks with bounded catch-up, CPU-only
+image cleanup enters graphics, WIC workers initialize COM, and RGBA16F reports
+scRGB.
+
+Verification on the final tree: full native/Core build and 22/22 CTest passed;
+11/11 isolated native Properties checks passed. ASan/UBSan passed audio update,
+module lifetime and native image tests. TSan remains unavailable due its
+runtime unexpected-memory-mapping failure, not a test-proven race clearance.
+Real isolated YouTube audio smoke passed 41 source and 43 mixed audio blocks,
+pause/seek/resume. Fresh real audio record/restore passed: position3181,
+bookmark3157; restored position4133 with playback and queue preserved. No
+Windows WIC execution, fresh OBS33/hosted matrix or production GUI acceptance.
+No installation, OBS restart or release. Existing untracked cache retained.
+
 # 2026-12-15 — Provider queue metadata runtime selection
 
 Follow-up to the packed audit's metadata ambiguity. Verified actual dock

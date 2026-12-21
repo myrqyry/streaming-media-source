@@ -3,6 +3,17 @@
 This log describes development checkpoints. No public release has been
 published.
 
+## Unreleased — Native lifecycle hardening
+
+- Serialize Streaming Audio settings and bookmark restoration onto the source
+  tick without resetting unspecified defaults or re-resolving queue-only edits.
+- Keep Core's self-created Qt application and per-source playlist-server
+  references alive through remaining source teardown; unregister WebSocket
+  requests and separate dock callback lifetime from dock registration.
+- Preflight GIF decoded-cache budgets before native allocation, preserve
+  animation time below 10 FPS with bounded catch-up, and report scRGB for
+  RGBA16F image textures. Windows image workers initialize COM for WIC.
+
 ## Unreleased — Startup playback resume
 
 - Default-enabled source preference restores a saved VOD position and

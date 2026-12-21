@@ -200,6 +200,8 @@ settings are read on source creation and removed before the editor
 takes its settings snapshot; subsequent saves use private settings.
 The OBS load callback restores private bookmarks using the existing
 generation-cancelled playback path after libobs installs private settings.
+Streaming Audio applies that restoration on its next source tick, matching
+its deferred settings ownership; video-source behavior is unchanged.
 The native Properties regression probe exercises the untouched close, real
 edit confirmation, legacy migration, private stopped/paused restoration
 and save during transport changes using an offline extractor fixture.

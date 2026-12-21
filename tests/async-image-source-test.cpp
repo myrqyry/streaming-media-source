@@ -1,4 +1,6 @@
 #include "async-image-source.hpp"
+#include "animation-clock.hpp"
+#include "gif-admission.hpp"
 #include "thumbnail-assets.hpp"
 #include <QBuffer>
 #include <graphics/vec4.h>
@@ -9,6 +11,7 @@
 #include <QTemporaryDir>
 #include <QFile>
 #include <chrono>
+#include <cmath>
 #include <thread>
 #include <cstdio>
 #include <cstdlib>
@@ -42,6 +45,14 @@ static QColor pixel(obs_source_t *src) {
 }
 int main(int argc,char **argv) {
     QCoreApplication app(argc,argv);
+    AnimationClock animationClock;
+    double elapsed=0;
+    for(int i=0;i<5;++i)elapsed+=animationClock.advance(0.2f);
+    check(std::abs(elapsed-1.0)<0.000001&&std::abs(animationClock.debt)<0.000001,
+          "200 ms ticks preserve animation time");
+    animationClock.advance(5.0f);
+    check(animationClock.debt<=0.75,"long stall catch-up stays bounded");
+    animationClock.reset();
     QTemporaryDir tmp;
     check(tmp.isValid(),"temporary directory");
     check(obs_startup("en-US",qPrintable(tmp.path()),nullptr),"OBS startup");
@@ -70,6 +81,13 @@ int main(int argc,char **argv) {
     obs_source_inc_showing(src);
     check(waitFor([&]{return pixel(src)==QColor(Qt::blue);}),"show reload");
     QByteArray gif=QByteArray::fromBase64("R0lGODlhAgACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAgACAAAIBgABCAQQEAAh+QQBCgABACwAAAAAAgACAIEAgAAAAAAAAAAAAAAIBgABCAQQEAAh+QQBCgABACwAAAAAAgACAIEAAP8AAAAAAAAAAAAIBgABCAQQEAA7");
+    auto admission=inspectGif(gif);
+    check(admission&&admission->width==2&&admission->height==2&&admission->frames==3&&admitGif(gif),"bounded GIF admission");
+    auto oversized=gif;
+    auto set16=[&](int offset){oversized[offset]=char(0);oversized[offset+1]=char(16);};
+    set16(6);set16(8);
+    check(!admitGif(oversized),"reject oversized GIF cache before native decode");
+    check(!inspectGif(gif.left(20)),"reject truncated GIF structure");
     auto gifPath=tmp.filePath("animated.gif");QFile gifFile(gifPath);
     check(gifFile.open(QIODevice::WriteOnly)&&gifFile.write(gif)==gif.size(),"animated fixture");gifFile.close();
     obs_data_set_string(settings,"file",qPrintable(gifPath));obs_source_update(src,settings);

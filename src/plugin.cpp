@@ -48,7 +48,12 @@ MODULE_EXPORT const char *obs_module_description(void) {
   return "Streaming Media: native internet media playback";
 }
 namespace {
-std::unique_ptr<PlaylistServer> playlistServer;
+std::mutex playlistServerMutex;
+std::shared_ptr<PlaylistServer> playlistServer;
+std::shared_ptr<PlaylistServer> modulePlaylistServer() {
+  std::lock_guard<std::mutex> lock(playlistServerMutex);
+  return playlistServer;
+}
 struct Request {
   QString url;
   int height = 1080;
@@ -105,6 +110,7 @@ struct Source {
   std::atomic<bool> chromaRequested{false};
   std::atomic<uint64_t> audioSeen{0};
   OwnedMediaTemp temp;
+  std::shared_ptr<PlaylistServer> playlists;
   std::shared_ptr<OwnedMediaTemp> activeCache;
   std::shared_ptr<const PlaylistLease> activePlaylist;
   QList<std::shared_ptr<const PlaylistLease>> retiredPlaylists;
@@ -176,6 +182,8 @@ struct Source {
                 live ? 0 : std::max<int64_t>(0, pos)};
   }
   std::optional<Request> pending;
+  obs_data_t *deferredUpdate = nullptr;
+  bool deferredBookmarkRestore = false;
   std::optional<Result> result;
   struct LookaheadJob { Request req; LookaheadKey key; };
   struct LookaheadReady { LookaheadKey key; Media media; qint64 resolvedAt; };
@@ -267,7 +275,8 @@ struct Source {
       : parent(s),
         audioOnly(QString::fromUtf8(obs_source_get_unversioned_id(s)) ==
                   "streaming_media_audio"),
-        temp(OwnedMediaTemp::Kind::Manifest) {}
+        temp(OwnedMediaTemp::Kind::Manifest),
+        playlists(modulePlaylistServer()) {}
   ~Source() {
     accept = false;
     closing = true;
@@ -284,6 +293,8 @@ struct Source {
       audioHandoff->stop();
     if (worker.joinable())
       worker.join();
+    if (deferredUpdate)
+      obs_data_release(deferredUpdate);
     obs_enter_graphics();
     destroyPreviewGraphics();
     obs_leave_graphics();
@@ -723,7 +734,7 @@ struct Source {
     // Only the existing validated finite YouTube snapshots are qualified for
     // loopback HTTP inheritance. Other providers retain direct-only mode.
     const bool proxyHls = !proxy->isEmpty() && loopbackHlsEnabled(base) &&
-                          playlistServer && playlistServer->ready() &&
+                          playlists && playlists->ready() &&
                           provider == MediaProvider::YouTube && !live;
     if (finiteHls && live) {
       m.error = "Recording is still live; use the channel URL";
@@ -795,7 +806,7 @@ struct Source {
       } else {
         master.clear();
       }
-      selected.playlistLease = playlistServer->publish(
+      selected.playlistLease = playlists->publish(
           master, selected.videoPlaylist, selected.audioPlaylist);
       if (!selected.playlistLease) {
         selected.error = "Cannot publish validated private HLS playlists";
@@ -1810,7 +1821,28 @@ struct Source {
     blog(LOG_DEBUG, "[streaming-media] Lookahead started");
     cv.notify_one();
   }
+  void applyDeferredAudioCallbacks() {
+    if (!audioOnly)
+      return;
+    obs_data_t *settings = nullptr;
+    bool restore = false;
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      settings = std::exchange(deferredUpdate, nullptr);
+      restore = std::exchange(deferredBookmarkRestore, false);
+    }
+    if (settings) {
+      update(settings, false, true);
+      obs_data_release(settings);
+    }
+    if (restore) {
+      auto *currentSettings = obs_source_get_settings(parent);
+      restorePrivateBookmark(currentSettings, true);
+      obs_data_release(currentSettings);
+    }
+  }
   void tick() {
+    applyDeferredAudioCallbacks();
     // OBS applies video-source updates on a later video tick. Do not admit
     // old decoder frames/audio or signals while that update is pending.
     const bool updated = decoderUpdated.exchange(false);
@@ -2054,20 +2086,40 @@ struct Source {
          : r->media.manifest.isEmpty() ? "combined"
                                        : "HLS playlist");
   }
-  void update(obs_data_t *d, bool initial = false) {
-    chromaRequested=!audioOnly&&obs_data_get_bool(d,"decoder_chroma");
+  void update(obs_data_t *d, bool initial = false, bool onVideoTick = false) {
+    if (audioOnly && !initial && !onVideoTick) {
+      auto *copy = obs_data_create();
+      auto *stored = obs_source_get_settings(parent);
+      obs_data_apply(copy, stored);
+      obs_data_apply(copy, d);
+      obs_data_release(stored);
+      std::lock_guard<std::mutex> lock(mutex);
+      if (deferredUpdate)
+        obs_data_release(deferredUpdate);
+      deferredUpdate = copy;
+      return;
+    }
+    Request previous;
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      previous = current;
+    }
+    const auto present = [&](const char *key) {
+      return initial || obs_data_has_user_value(d, key);
+    };
+    chromaRequested=!audioOnly&&(present("decoder_chroma")?obs_data_get_bool(d,"decoder_chroma"):chromaRequested.load());
     Request r;
-    r.url = QString::fromUtf8(obs_data_get_string(d, "url")).trimmed();
-    r.height = int(obs_data_get_int(d, "height"));
+    r.url = present("url") ? QString::fromUtf8(obs_data_get_string(d, "url")).trimmed() : previous.url;
+    r.height = present("height") ? int(obs_data_get_int(d, "height")) : previous.height;
     if (r.height < 144 || r.height > 2160)
       r.height = 1080;
-    r.hw = obs_data_get_bool(d, "hw");
-    r.speed = int(obs_data_get_int(d, "speed"));
-    r.buffer = int(obs_data_get_int(d, "buffer"));
-    r.restart = obs_data_get_bool(d, "restart");
-    r.recover = obs_data_get_bool(d, "auto_recover");
-    r.recoverClockStalls = obs_data_get_bool(d, "recover_clock_stalls");
-    r.resumeOnStartup = obs_data_get_bool(d, "resume_on_startup");
+    r.hw = present("hw") ? obs_data_get_bool(d, "hw") : previous.hw;
+    r.speed = present("speed") ? int(obs_data_get_int(d, "speed")) : previous.speed;
+    r.buffer = present("buffer") ? int(obs_data_get_int(d, "buffer")) : previous.buffer;
+    r.restart = present("restart") ? obs_data_get_bool(d, "restart") : previous.restart;
+    r.recover = present("auto_recover") ? obs_data_get_bool(d, "auto_recover") : previous.recover;
+    r.recoverClockStalls = present("recover_clock_stalls") ? obs_data_get_bool(d, "recover_clock_stalls") : previous.recoverClockStalls;
+    r.resumeOnStartup = present("resume_on_startup") ? obs_data_get_bool(d, "resume_on_startup") : previous.resumeOnStartup;
     std::optional<ResumeBookmark> restored;
     if (initial && r.resumeOnStartup)
       restored = decodeResume(
@@ -2086,12 +2138,14 @@ struct Source {
     uint64_t endedGen = 0;
     {
       std::lock_guard<std::mutex> l(mutex);
+      const bool autoAdvance = present("auto_advance") ? obs_data_get_bool(d, "auto_advance") : dockAutoplay;
+      const auto selectedRepeat = present("repeat_mode") ? repeatMode(obs_data_get_int(d, "repeat_mode")) : repeatMode(dockRepeat);
+      const bool prefetch = present("prefetch_next") && obs_data_get_bool(d, "prefetch_next");
       if (endContinuation && r.url == endContinuation->url) {
         endedGen = endContinuation->generation;
         cancelledEnd = endedGen != epoch.load() || !finished || desiredPaused;
-        if (!cancelledEnd && obs_data_get_bool(d,"prefetch_next") &&
-            obs_data_get_bool(d,"auto_advance") &&
-            repeatMode(obs_data_get_int(d,"repeat_mode"))!=RepeatMode::One)
+        if (!cancelledEnd && prefetch && autoAdvance &&
+            selectedRepeat!=RepeatMode::One)
           candidate=std::move(lookaheadReady);
         endContinuation.reset();
       } else if (r.url != current.url) {
@@ -2108,10 +2162,12 @@ struct Source {
       changed = r.url != current.url || r.height != current.height ||
                 r.hw != current.hw || r.speed != current.speed ||
                 r.buffer != current.buffer;
-      dockUrl = QString::fromUtf8(obs_data_get_string(d, "url"));
-      dockQueue = QString::fromUtf8(obs_data_get_string(d, "queue"));
-      dockAutoplay = obs_data_get_bool(d, "auto_advance");
-      dockRepeat = static_cast<int>(repeatMode(obs_data_get_int(d, "repeat_mode")));
+      if (present("url"))
+        dockUrl = QString::fromUtf8(obs_data_get_string(d, "url"));
+      if (present("queue"))
+        dockQueue = QString::fromUtf8(obs_data_get_string(d, "queue"));
+      dockAutoplay = autoAdvance;
+      dockRepeat = static_cast<int>(selectedRepeat);
       current = r;
       current.resumeMs = 0;
       current.startupPaused = false;
@@ -2120,9 +2176,7 @@ struct Source {
       // OBS applies external settings on the video update path. Publish the
       // same settings representation used by checked queue commands.
       publishQueueLocked(queueSnapshot(
-          MediaQueue::fromJson(QString::fromUtf8(obs_data_get_string(d, "queue"))),
-          QString::fromUtf8(obs_data_get_string(d, "url")),
-          obs_data_get_bool(d, "auto_advance")));
+          MediaQueue::fromJson(dockQueue), dockUrl, dockAutoplay));
 #endif
     }
     if (restored && restored->mode == ResumeMode::Stopped) {
@@ -2148,7 +2202,12 @@ struct Source {
     } else if (!r.recover && recovery.waiting())
       cancel();
   }
-  void restorePrivateBookmark(obs_data_t *settings) {
+  void restorePrivateBookmark(obs_data_t *settings, bool onVideoTick = false) {
+    if (audioOnly && !onVideoTick) {
+      std::lock_guard<std::mutex> lock(mutex);
+      deferredBookmarkRestore = true;
+      return;
+    }
     // libobs installs the serialized private_settings after create() and
     // before the load callback. Supersede any initial resolve using the
     // existing generation-cancelled startup path.
@@ -2520,8 +2579,11 @@ bool obs_module_load(void) {
   const auto networkEnv = QProcessEnvironment::systemEnvironment();
   const auto configuredProxy = playbackProxy(networkEnv);
   if (configuredProxy && !configuredProxy->isEmpty() &&
-      loopbackHlsEnabled(networkEnv))
-    playlistServer = std::make_unique<PlaylistServer>();
+      loopbackHlsEnabled(networkEnv)) {
+    auto server = std::make_shared<PlaylistServer>();
+    std::lock_guard<std::mutex> lock(playlistServerMutex);
+    playlistServer = std::move(server);
+  }
   obs_source_info i{};
   i.id = "streaming_media_youtube";
   i.type = OBS_SOURCE_TYPE_INPUT;
@@ -2581,10 +2643,14 @@ void obs_module_post_load(void) {
 #endif
 }
 void obs_module_unload(void) {
-  playlistServer.reset();
+  {
+    std::lock_guard<std::mutex> lock(playlistServerMutex);
+    playlistServer.reset();
+  }
 #ifdef STREAMING_MEDIA_CORE_ONLY
-  coreApplication.reset();
+  (void)coreApplication.release();
 #else
+  unregisterMediaWebsocket();
   unregisterMediaDock();
 #endif
 }

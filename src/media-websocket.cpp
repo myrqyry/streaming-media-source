@@ -8,6 +8,7 @@
 #include <obs-websocket-api.h>
 namespace {
 constexpr const char *vendorName = "streaming-media";
+obs_websocket_vendor mediaVendor = nullptr;
 using SourceRef = std::unique_ptr<obs_source_t, decltype(&obs_source_release)>;
 bool isMedia(obs_source_t *source) {
   return source && !obs_source_removed(source) &&
@@ -196,7 +197,10 @@ void modifyQueue(obs_data_t *request,obs_data_t *response,void *){
 }
 } // namespace
 void registerMediaWebsocket() {
-  auto vendor = obs_websocket_register_vendor(vendorName);
+  if (mediaVendor)
+    return;
+  mediaVendor = obs_websocket_register_vendor(vendorName);
+  auto vendor = mediaVendor;
   if (!vendor) {
     blog(LOG_INFO, "[streaming-media] OBS WebSocket unavailable; local "
                    "playback unaffected");
@@ -221,4 +225,13 @@ void registerMediaWebsocket() {
   blog(ok ? LOG_INFO : LOG_WARNING,
        "[streaming-media] WebSocket vendor registration %s",
        ok ? "ready" : "incomplete");
+}
+void unregisterMediaWebsocket() {
+  if (!mediaVendor)
+    return;
+  for (const char *request : {"ListSources", "SubmitVideo", "GetRequestStatus",
+                              "GetQueue", "GetPlaybackHealth", "ControlPlayback",
+                              "ModifyQueue"})
+    obs_websocket_vendor_unregister_request(mediaVendor, request);
+  mediaVendor = nullptr;
 }

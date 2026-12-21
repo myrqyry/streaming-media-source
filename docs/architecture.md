@@ -25,6 +25,22 @@ settings updates. Native Core regressions cover reloading equivalent
 URLs after Stop and worker-thread Stop/Restart ordering with a synthetic
 extractor; they are not a sanitizer or active-decoder race qualification.
 
+Streaming Audio does not carry `OBS_SOURCE_VIDEO`, so libobs invokes its
+settings callback synchronously rather than deferring it to the video thread.
+The plugin therefore coalesces audio settings and private-bookmark load
+requests onto the existing source tick. Patch updates merge the stored
+settings and preserve current values for absent defaults; a queue-only patch
+must not reset playback speed/buffer or trigger another resolve. The native
+audio update regression drives concurrent public OBS updates and checks this
+no-reresolve contract with a synthetic extractor.
+
+A Core-created `QCoreApplication` has process lifetime because libobs may
+unload a module before all remaining sources are destroyed. Each source also
+holds a shared reference to the optional playlist server, so module unload
+cannot destroy it while a resolver is using it. Hosts must still destroy all
+sources before `obs_shutdown()`; the lifetime regression unloads the module
+with a live source, then releases that source normally before shutdown.
+
 ## Architecture
 
 The bundled or system yt-dlp runs on a cancellable worker with explicit time/size bounds and without

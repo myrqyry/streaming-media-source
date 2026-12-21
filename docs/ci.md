@@ -26,6 +26,25 @@ and use a fresh runner directory with `OBS_CI_ENGINE_ROOT`, `ENGINE_REVISION`,
 Linux-only override; use the actual pinned SDK, never relabel another SDK.
 Native hosts set `OBS_CI_NATIVE_MINIMUM_TESTS=11`.
 
+## Local regression checkpoint — 2026-12-20
+
+The configured Linux build with Core enabled passed 22/22 CTests, including
+concurrent Streaming Audio updates, queue-only no-reresolve behavior, module
+unload with a live source, WebSocket registration teardown and native GIF
+admission/timing checks. All 11 isolated native Properties checks passed.
+ASan/UBSan passed the audio update, module lifetime and native image tests.
+TSan could not initialize in this environment (`unexpected memory mapping`),
+so no thread-sanitizer clearance is claimed.
+
+The module-lifetime regression failed against the old Core application reset
+and passed with process-lifetime Qt ownership. Real isolated YouTube audio
+playback passed with 41 source-audio and 43 mixed-audio blocks plus
+pause/seek/resume. A fresh audio record/restore cycle also passed:
+`RESTART_RECORD ... pos=3181 bookmark=3157 ok=1` and
+`RESTART_PLAYING expected=3157 pos=4133 playback=1 queue=1 ok=1`.
+These are Linux OBS 32 results, not a fresh hosted OBS 32/33 matrix,
+Windows WIC execution test, production installation or user OBS restart.
+
 ## Local regression checkpoint — 2026-12-15
 
 At source revision `606847e`, the configured Linux Release build
