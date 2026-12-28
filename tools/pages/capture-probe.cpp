@@ -9,6 +9,8 @@
 #include <QDockWidget>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFontInfo>
+#include <QPalette>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -78,6 +80,17 @@ static void audioCapture(void *p, obs_source_t *, const struct audio_data *a,
 static void run() {
   mainwin = static_cast<QMainWindow *>(obs_frontend_get_main_window());
   output = qEnvironmentVariable("SM_PAGE_SHOTS");
+  const auto expectedColor = qEnvironmentVariable("SM_PAGE_WINDOW_COLOR");
+  const auto color = QApplication::palette().color(QPalette::Window).name();
+  const auto family = QFontInfo(mainwin->font()).family();
+  blog(LOG_INFO, "SM_PAGES_THEME theme=%s window=%s font=%s",
+       qPrintable(qEnvironmentVariable("SM_PAGE_THEME")), qPrintable(color),
+       qPrintable(family));
+  if (!expectedColor.isEmpty()) {
+    check("colorway-palette", color == expectedColor);
+    check("colorway-font", family.contains("Bricolage Grotesque", Qt::CaseInsensitive));
+  }
+
   auto *dock = mainwin->findChild<QDockWidget *>("streaming-media-dock");
   if (!dock)
     for (auto *d : mainwin->findChildren<QDockWidget *>())

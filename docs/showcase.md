@@ -1,7 +1,7 @@
 # User-facing showcase
 
 The [Streaming Media Source user guide](https://myrqyry.github.io/streaming-media-source/)
-uses ten newly captured native OBS 32.2 screenshots. It illustrates actual video
+uses ten newly captured native OBS 32.2 screenshots with Colorway Osaka Jade Neumorphic (Perceptual) and Bricolage Grotesque. It illustrates actual video
 and audio decode, pause/resume, queue import, repeat controls, source properties
 and the manual engine setup checklist. Video and audio are original synthetic
 graphic media and calibration tones, served by a controlled loopback HTTPS
@@ -26,6 +26,7 @@ Capture creates a disposable, network-isolated OBS instance and a localhost
 TLS range server. The fixture certificate, hosts mapping, original generated
 files and fake extractor are confined to the private namespace; the real
 plugin source, user trust store and normal OBS profile are untouched.
+The capture copies only the installed Colorway base, variant, icons, patterns and the guide’s bundled Bricolage font into its disposable profile. Native Qt palette and font checks must pass before promotion; absent assets fail rather than falling back silently. Set SHOWCASE_THEME_DIR to an alternate Colorway installation; SHOWCASE_THEME_ID=com.obsproject.Yami.Original is an explicit stock-theme test option only, not eligible for showcase promotion.
 The renderer opens real synthetic media through the source's ordinary
 resolver, provider validation and private FFmpeg child. The fake extractor
 never contacts the network. Temporary cert/key and server logs are not site

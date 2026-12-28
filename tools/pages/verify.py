@@ -41,6 +41,8 @@ def verify():
             assert list(im.size)==[r['width'],r['height']] and im.format=='PNG';im.load()
     assert (SITE/'fonts/OFL.txt').is_file() and (SITE/'.nojekyll').is_file()
     assert 'isolated offline HTTPS fixture' in m['capture_kind']
+    assert m['theme']==dict(id='com.myrqyry.Colorway.Neumorphic.Osaka-jade.Perceptual',window='#111c18',font='Bricolage Grotesque')
+    assert {'colorway-palette','colorway-font'}.issubset(m['verified_checks'])
     print('PASS: 10 actual native screenshot hashes, source revision, provider matrix, links and font license')
 def browser(exe,evidence):
     from playwright.sync_api import sync_playwright,expect

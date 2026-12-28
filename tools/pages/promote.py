@@ -11,7 +11,9 @@ def main(run):
     assert (run/'receipt.txt').read_text().strip()=='PASS'
     log=(run/'obs.log').read_text()
     assert not re.search(r'SM_PAGES .*=[0]$',log,re.M)
-    keys=('real-video-decoder','mixed-queue','paused','resumed','collection-import','auto-advance','repeat-control','real-audio-only','audio-queue','audio-artwork','no-live-output','shot-count')
+    theme=re.search(r'SM_PAGES_THEME theme=(\S+) window=(#[0-9a-f]{6}) font=(.+)',log)
+    assert theme and theme.groups()==('com.myrqyry.Colorway.Neumorphic.Osaka-jade.Perceptual','#111c18','Bricolage Grotesque')
+    keys=('colorway-palette','colorway-font','real-video-decoder','mixed-queue','paused','resumed','collection-import','auto-advance','repeat-control','real-audio-only','audio-queue','audio-artwork','no-live-output','shot-count')
     for k in keys:assert f'SM_PAGES {k}=1' in log,k
     assert 'FIXTURE fixture.googlevideo.com /video.mp4' in (run/'server.log').read_text()
     assert 'FIXTURE cf-media.sndcdn.com /audio.mp3' in (run/'server.log').read_text()
@@ -33,7 +35,7 @@ def main(run):
     manifest=dict(source_revision=rev,module_sha256=p[1].split(': ',1)[1],video_sha256=p[3].split(': ',1)[1],
         audio_sha256=p[4].split(': ',1)[1],obs_version=p[-2],capture_date=date.today().isoformat(),
         capture_kind='isolated offline HTTPS fixture, real OBS and native plugin; metadata double; original synthetic video and calibration audio; no external provider traffic',
-        verified_checks=list(keys),capture_tools=tools,images=rows)
+        verified_checks=list(keys),theme=dict(id=theme[1],window=theme[2],font=theme[3]),capture_tools=tools,images=rows)
     (dest/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     print('PASS: promoted ten checked native OBS captures')
 if __name__=='__main__':
