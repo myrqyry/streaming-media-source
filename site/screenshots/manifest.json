@@ -1,0 +1,102 @@
+{
+  "source_revision": "232baefc26d7064272c0287688a3e77610a4aff2",
+  "module_sha256": "b3bbac2bc1760d91fde7389a7da21e631f7e13cc04a9d0f357c3073c176ac072",
+  "video_sha256": "38d912af84d617380ae624e987de2a4657e41c7fb7dc49d2d6bd0b10e6f6c09f",
+  "audio_sha256": "80285d46538e974626671a6654b329ea29e2181f972ebac338aa2741b4197692",
+  "obs_version": "OBS Studio - 32.2.0",
+  "capture_date": "2026-12-28",
+  "capture_kind": "isolated offline HTTPS fixture, real OBS and native plugin; metadata double; original synthetic video and calibration audio; no external provider traffic",
+  "verified_checks": [
+    "real-video-decoder",
+    "mixed-queue",
+    "paused",
+    "resumed",
+    "collection-import",
+    "auto-advance",
+    "repeat-control",
+    "real-audio-only",
+    "audio-queue",
+    "audio-artwork",
+    "no-live-output",
+    "shot-count"
+  ],
+  "capture_tools": {
+    "tools/pages/capture-probe.cpp": "675c20475bf7c6043b139aa143259e3b96dce42d4d1603cf3195868c789dea20",
+    "tools/pages/capture.sh": "864e8c80a0157f47de205e9a293a087202dfddf2fcd56766c6840a80610b40da",
+    "tools/pages/fixture-extractor.py": "50eeb4c7732e877b77d9413f68f07af02cc184b06471e645a57304d9f5b409da",
+    "tools/pages/fixture-server.py": "c76628eb0b882afc7baf84557a0985cb71854acfc38245a1a5ae9bab255a0416",
+    "tools/pages/make-fixtures.py": "ca770bdb54503e59801e1de8613dc20671b34c570bb7f5ba52b107f175145d86"
+  },
+  "images": [
+    {
+      "file": "studio.png",
+      "sha256": "9c442a1a226b4c439985792db27b982121ef39b0f0f3f0488d645688ac204bf0",
+      "width": 1530,
+      "height": 900,
+      "kind": "native-obs-capture"
+    },
+    {
+      "file": "video-dock.png",
+      "sha256": "2f902add72b638029a3983809c8430b1a7b0c4847c4e8d4549bee59b83cd84fa",
+      "width": 480,
+      "height": 840,
+      "kind": "native-obs-capture"
+    },
+    {
+      "file": "paused.png",
+      "sha256": "ea26d0a151c753b07f3ed31c91ba66ab12fc5d003e689feb1f87e45a642fb179",
+      "width": 480,
+      "height": 840,
+      "kind": "native-obs-capture"
+    },
+    {
+      "file": "playlist-import.png",
+      "sha256": "b98fe90d09bc39b0ce675e1fde79ddd6754188c545c5ca1887d836650754f26c",
+      "width": 480,
+      "height": 840,
+      "kind": "native-obs-capture"
+    },
+    {
+      "file": "repeat-queue.png",
+      "sha256": "de5d85a33b451952d3c6c3de97d774e56cb03d088f1ed7a91248aeba096d2277",
+      "width": 480,
+      "height": 840,
+      "kind": "native-obs-capture"
+    },
+    {
+      "file": "video-properties.png",
+      "sha256": "1b38da4f3186f85738730c5ead48a953f058fa6ad20df7a0441b072c0f3ef8f4",
+      "width": 1160,
+      "height": 850,
+      "kind": "native-obs-capture"
+    },
+    {
+      "file": "audio-dock.png",
+      "sha256": "db7f4803af29e477298641f8538f7d2f75fc15cec955ffdd0f34a75067f2263a",
+      "width": 480,
+      "height": 840,
+      "kind": "native-obs-capture"
+    },
+    {
+      "file": "audio-mixer.png",
+      "sha256": "42a45e8f8e5b9fa8d88a9eb2fb3aa4481e4a23d02f9fbbfa20e5526cb53aa1a9",
+      "width": 1530,
+      "height": 900,
+      "kind": "native-obs-capture"
+    },
+    {
+      "file": "audio-properties.png",
+      "sha256": "c9d5792b5c3911e203264618a63103d3ba2d7ec9af79279ed8e24173257f7c75",
+      "width": 1160,
+      "height": 850,
+      "kind": "native-obs-capture"
+    },
+    {
+      "file": "engine-setup.png",
+      "sha256": "0dbaf0688560a188bb7face90dfd97bde341db0a8e6213a4625d5033bc7c3be7",
+      "width": 480,
+      "height": 840,
+      "kind": "native-obs-capture"
+    }
+  ]
+}

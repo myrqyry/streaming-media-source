@@ -11,6 +11,8 @@ One native plugin, two source types, a shared playback dock. Queue links from di
 
 <p align="center"><sub>Streaming Media and Streaming Audio in OBS 32.2, using the built-in Yami dark theme and real mixed-provider queues.</sub></p>
 
+[**Explore the user guide and fresh native screenshots →**](https://myrqyry.github.io/streaming-media-source/)
+
 [Quick start](#quick-start) · [Providers](#providers) · [Playlists](#playlists) · [Installation](#installation) · [Compatibility](#compatibility) · [Documentation](#documentation)
 
 > **Development preview · 0.6.0** — source builds and downloadable CI test packages are available; no tagged binary release yet. [Build checks](https://github.com/myrqyry/streaming-media-source/actions) · [Changelog](CHANGELOG.md)
